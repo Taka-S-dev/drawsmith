@@ -1,0 +1,10 @@
+#!/bin/sh
+# Before each commit: the fast tests, when code, tests or the evaluation changed.
+# (Documentation-only commits are not held up.) Skip once with: git commit --no-verify
+changed=$(git diff --cached --name-only --diff-filter=ACMR)
+echo "$changed" | grep -qE '^(src|tests|evals|tools)/|^pyproject\.toml$' || exit 0
+echo "pre-commit: 速いテストを流す（tools/run_tests.py --quick）"
+python tools/run_tests.py --quick || {
+    echo "pre-commit: テストが通らないので、コミットを止めた" >&2
+    exit 1
+}

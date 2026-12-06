@@ -1,0 +1,39 @@
+{
+  "pattern": "tree",
+  "root": {
+    "text": "注文システム",
+    "children": [
+      {
+        "text": "受付",
+        "children": [
+          {
+            "text": "画面"
+          },
+          {
+            "text": "API"
+          }
+        ]
+      },
+      {
+        "text": "在庫",
+        "highlight": true,
+        "children": [
+          {
+            "text": "引当"
+          }
+        ]
+      },
+      {
+        "text": "請求",
+        "children": [
+          {
+            "text": "請求書"
+          },
+          {
+            "text": "入金消込"
+          }
+        ]
+      }
+    ]
+  }
+}

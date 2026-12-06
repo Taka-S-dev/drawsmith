@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "drawsmith"
+version = "0.3.0"
+description = "Draw figures for documents from text (Mermaid, PlantUML, Graphviz, matplotlib, chart and shapes JSON) to SVG, PNG and editable PowerPoint and Excel, offline"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+dependencies = []
+
+[project.optional-dependencies]
+matplotlib = ["matplotlib>=3.6"]
+pptx = ["python-pptx>=1.0"]
+xlsx = ["openpyxl>=3.1"]
+
+[project.scripts]
+drawsmith = "drawsmith.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+drawsmith = ["adapters/*.mjs", "engines/mermaid/*.json", "patterns/examples/*.json"]

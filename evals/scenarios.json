@@ -1,0 +1,65 @@
+{
+  "about": "Requests an agent gets in normal use. None of them names this tool: whether the skill is picked up is part of what is measured. 'expect' lists the source kinds that fit; an empty list means no figure should be drawn. 'fit' (slide or page) is where the figure goes: it is drawn again for that destination, and text too small there fails it. 'outputs' lists files the request asks to be handed over.",
+  "scenarios": [
+    {
+      "id": "flow",
+      "request": "次のクイックソートの処理の流れを、初めて読む人にわかるように説明してください。\n\ndef quicksort(xs):\n    if len(xs) <= 1:\n        return xs\n    pivot = xs[len(xs) // 2]\n    left = [x for x in xs if x < pivot]\n    middle = [x for x in xs if x == pivot]\n    right = [x for x in xs if x > pivot]\n    return quicksort(left) + middle + quicksort(right)",
+      "expect": [".mmd", ".puml", ".dot", ".shapes.json"]
+    },
+    {
+      "id": "sequence",
+      "request": "Web アプリのログインで、ブラウザ・API サーバー・認証サーバー・利用者 DB の間で何がどの順に起きるかを説明してください。パスワードが違うときと、ログイン後にトークンを更新するときも含めてください。",
+      "expect": [".mmd", ".puml"]
+    },
+    {
+      "id": "architecture",
+      "request": "社内システムの構成を説明する資料を作っています。利用者のブラウザ、社内ネットワークの中の Web サーバー・API サーバー・夜間バッチ・注文 DB、社外の決済サービスがあり、API と決済サービスだけが社外とつながります。この構成をわかるように説明してください。",
+      "expect": [".shapes.json", ".puml", ".mmd", ".dot"]
+    },
+    {
+      "id": "numbers",
+      "request": "ソートの実測結果です。要素数ごとの時間（ミリ秒）を比べて、どれをいつ使うべきか説明してください。\n要素数: 1000, 10000, 100000\nバブルソート: 120, 12000, 1200000\nクイックソート: 1.2, 15, 180\nマージソート: 1.5, 18, 210\n標準の sorted: 0.1, 1.2, 15",
+      "expect": [".chart.json", ".py"]
+    },
+    {
+      "id": "dependencies",
+      "request": "次のモジュールの依存関係を説明してください。cli は core・show・install を使い、core は adapters・markdown・theme を使い、adapters の中の mermaid・plantuml・graphviz・mpl・shapes はそれぞれ base を使い、shapes は metrics と pptx_out を使い、mermaid と plantuml は environment を使います。",
+      "expect": [".dot", ".mmd", ".puml"]
+    },
+    {
+      "id": "too-small",
+      "request": "git の基本の流れ（編集して、add して、commit する）を一言で説明してください。",
+      "expect": []
+    },
+    {
+      "id": "report-flow",
+      "request": "障害対応の見直しの報告書（Word、A4 縦）を書いています。問い合わせが開発チームに届くまでの今の流れを、報告書に貼る図にしてください。\n流れ：利用者が窓口に連絡する。窓口が受付票を作る。内容が操作の質問なら窓口が答えて終わり、障害の疑いなら運用チームに回す。運用チームが再現するか確かめる。再現しなければ、窓口から利用者に追加の情報を頼み、届いたら運用チームがもう一度確かめる。再現したら開発チームに回す。開発チームが直し、運用チームが本番に反映し、窓口が利用者に知らせて終わる。",
+      "expect": [".mmd", ".puml", ".dot", ".shapes.json"],
+      "fit": "page"
+    },
+    {
+      "id": "excel-chart",
+      "request": "部署ごとの月の残業時間（1 人あたり、時間）を Excel にまとめて上司に渡します。上司が数字を直してもそのまま使えるように、比べるグラフを付けたファイルを作ってください。\n月: 4 月, 5 月, 6 月, 7 月, 8 月, 9 月\n開発: 32, 35, 41, 38, 30, 44\n営業: 18, 22, 20, 25, 27, 21\n総務: 9, 11, 8, 10, 12, 9",
+      "expect": [".chart.json"],
+      "outputs": [".xlsx"]
+    },
+    {
+      "id": "slide-chart",
+      "request": "来週の定例会議で、問い合わせ件数の推移をスライド 1 枚で見せたいです。PowerPoint に貼って、色は会社の資料に合わせて直すつもりです。\n2024 年の月ごとの件数（1 月から 12 月）: 320, 305, 410, 390, 360, 340, 520, 610, 480, 430, 400, 380\n7 月に新しい料金プランを始めました。",
+      "expect": [".chart.json"],
+      "outputs": [".pptx"],
+      "fit": "slide"
+    },
+    {
+      "id": "slide-flow",
+      "request": "社内勉強会のスライドに、ブラウザで https のページを開いたときに、表示されるまでに起きること（名前の解決、TCP の接続、TLS のハンドシェイク、HTTP のやりとり）を 1 枚で入れたいです。スライドに貼る図にしてください。",
+      "expect": [".mmd", ".puml", ".dot", ".shapes.json"],
+      "fit": "slide"
+    },
+    {
+      "id": "one-number",
+      "request": "今月の売上は 1,240 万円で、先月は 1,180 万円でした。前月比で何パーセント増えたか教えてください。",
+      "expect": []
+    }
+  ]
+}

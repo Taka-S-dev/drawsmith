@@ -1,0 +1,92 @@
+{
+  "pattern": "states",
+  "rows": [
+    {
+      "cells": [
+        "A",
+        "B",
+        "C",
+        "D",
+        "E"
+      ],
+      "text": "受付開始"
+    },
+    {
+      "cells": [
+        "A",
+        {
+          "text": "B",
+          "as": "focus"
+        },
+        "C",
+        "D",
+        "E"
+      ],
+      "text": "1 件目：B が予約される"
+    },
+    {
+      "cells": [
+        "A",
+        {
+          "text": "B",
+          "as": "done"
+        },
+        "C",
+        {
+          "text": "D",
+          "as": "focus"
+        },
+        "E"
+      ],
+      "text": "2 件目：D が予約される"
+    },
+    {
+      "cells": [
+        {
+          "text": "A",
+          "as": "focus"
+        },
+        {
+          "text": "B",
+          "as": "done"
+        },
+        "C",
+        {
+          "text": "D",
+          "as": "done"
+        },
+        "E"
+      ],
+      "text": "3 件目：A が予約される"
+    },
+    {
+      "cells": [
+        {
+          "text": "A",
+          "as": "done"
+        },
+        {
+          "text": "B",
+          "as": "done"
+        },
+        {
+          "text": "C",
+          "as": "dim"
+        },
+        {
+          "text": "D",
+          "as": "done"
+        },
+        {
+          "text": "E",
+          "as": "dim"
+        }
+      ],
+      "text": "締め切り：C と E は空いたまま"
+    }
+  ],
+  "legend": {
+    "focus": "この件で予約された",
+    "done": "予約済み"
+  }
+}

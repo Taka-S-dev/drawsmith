@@ -1,0 +1,18 @@
+#!/bin/sh
+# Before each push: every test, including the browser, JVM and matplotlib ones.
+echo "pre-push: 全部のテストを流す（tools/run_tests.py）"
+python tools/run_tests.py || {
+    echo "pre-push: テストが通らないので、push を止めた" >&2
+    exit 1
+}
+# The oldest Python and libraries pyproject.toml promises (see README): a run
+# on the newest only does not show the tool starts where it says it does.
+if [ -n "$DRAWSMITH_OLDEST_PYTHON" ]; then
+    echo "pre-push: いちばん古い版でも流す（$DRAWSMITH_OLDEST_PYTHON）"
+    "$DRAWSMITH_OLDEST_PYTHON" tools/run_tests.py || {
+        echo "pre-push: いちばん古い版でテストが通らないので、push を止めた" >&2
+        exit 1
+    }
+else
+    echo "pre-push: DRAWSMITH_OLDEST_PYTHON がないので、いちばん古い版では確かめていない" >&2
+fi

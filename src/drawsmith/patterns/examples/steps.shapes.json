@@ -1,0 +1,23 @@
+{
+  "pattern": "steps",
+  "numbered": true,
+  "steps": [
+    {
+      "text": "申し込み",
+      "detail": "フォームから入力"
+    },
+    {
+      "text": "審査",
+      "detail": "2 営業日以内に結果を連絡",
+      "highlight": true
+    },
+    {
+      "text": "契約",
+      "detail": "電子署名で完了"
+    },
+    {
+      "text": "利用開始",
+      "detail": "当日から使える"
+    }
+  ]
+}

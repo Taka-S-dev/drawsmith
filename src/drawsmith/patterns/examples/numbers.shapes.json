@@ -1,0 +1,20 @@
+{
+  "pattern": "numbers",
+  "items": [
+    {
+      "label": "これまで",
+      "value": "4.5",
+      "unit": "時間"
+    },
+    {
+      "label": "導入後",
+      "value": "0.5",
+      "unit": "時間"
+    },
+    {
+      "value": "約 9 倍",
+      "text": "返答までの平均",
+      "highlight": true
+    }
+  ]
+}

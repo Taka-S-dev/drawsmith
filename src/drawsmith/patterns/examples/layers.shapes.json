@@ -1,0 +1,34 @@
+{
+  "pattern": "layers",
+  "layers": [
+    {
+      "label": "画面",
+      "items": [
+        "ブラウザ",
+        "スマホアプリ"
+      ]
+    },
+    {
+      "label": "API",
+      "items": [
+        "注文 API",
+        "在庫 API",
+        "請求 API"
+      ],
+      "highlight": true
+    },
+    {
+      "label": "データ",
+      "items": [
+        {
+          "text": "注文 DB",
+          "kind": "store"
+        },
+        {
+          "text": "在庫 DB",
+          "kind": "store"
+        }
+      ]
+    }
+  ]
+}

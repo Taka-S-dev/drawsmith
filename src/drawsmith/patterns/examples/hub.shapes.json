@@ -1,0 +1,18 @@
+{
+  "pattern": "hub",
+  "center": "認証基盤",
+  "arrows": "out",
+  "around": [
+    "社内ポータル",
+    {
+      "text": "経費精算",
+      "label": "SAML"
+    },
+    "メール",
+    "勤怠",
+    {
+      "text": "文書管理",
+      "label": "OIDC"
+    }
+  ]
+}

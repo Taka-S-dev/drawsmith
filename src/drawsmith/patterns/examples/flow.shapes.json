@@ -1,0 +1,34 @@
+{
+  "pattern": "flow",
+  "numbered": true,
+  "steps": [
+    {
+      "id": "open",
+      "text": "返却箱を開ける"
+    },
+    {
+      "id": "left",
+      "text": "本が残る？",
+      "no": "end"
+    },
+    {
+      "text": "本を 1 冊取り出す"
+    },
+    {
+      "text": "予約がある？",
+      "no": "left"
+    },
+    {
+      "text": "予約した人に知らせる"
+    },
+    {
+      "text": "取り置きの棚に置く",
+      "next": "left"
+    },
+    {
+      "id": "end",
+      "text": "終わり",
+      "end": true
+    }
+  ]
+}

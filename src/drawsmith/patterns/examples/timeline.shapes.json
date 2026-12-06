@@ -1,0 +1,23 @@
+{
+  "pattern": "timeline",
+  "now": "6 月",
+  "events": [
+    {
+      "when": "4 月",
+      "text": "要件定義"
+    },
+    {
+      "when": "6 月",
+      "text": "設計と試作"
+    },
+    {
+      "when": "8 月",
+      "text": "受け入れ試験"
+    },
+    {
+      "when": "9 月",
+      "text": "本番開始",
+      "highlight": true
+    }
+  ]
+}

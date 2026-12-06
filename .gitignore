@@ -1,0 +1,40 @@
+# Ignore everything at the top, then list what belongs in the repository.
+/*
+!/.gitignore
+!/.githooks/
+!/src/
+!/tests/
+!/tools/
+!/evals/
+!/skills/
+!/LICENSE
+!/README.md
+!/DESIGN.md
+!/DESIGN-pptx.md
+!/pyproject.toml
+
+# Inside those folders, still leave out what is generated.
+__pycache__/
+*.egg-info/
+build/
+dist/
+.drawsmith.json
+.drawsmith.lock
+.drawsmith-*/
+
+# Secrets stay out wherever they are put (after the allow lines, so they win).
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+secrets.*
+*.secret.*
+credentials.*
+*_credentials.*
+api_key.*
+apikey.*
+*token.txt

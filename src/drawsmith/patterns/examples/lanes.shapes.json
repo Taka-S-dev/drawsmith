@@ -1,0 +1,44 @@
+{
+  "pattern": "lanes",
+  "lanes": [
+    {
+      "label": "申請する人",
+      "passes": "申請書と領収書",
+      "steps": [
+        {
+          "text": "領収書",
+          "kind": "data"
+        },
+        {
+          "text": "申請書に\n書く",
+          "kind": "process"
+        },
+        {
+          "text": "申請書",
+          "kind": "product"
+        }
+      ]
+    },
+    {
+      "label": "承認する人",
+      "steps": [
+        {
+          "text": "規程と\n照らす",
+          "kind": "process",
+          "results": [
+            {
+              "if": "規程どおり",
+              "text": "承認",
+              "kind": "success"
+            },
+            {
+              "if": "不備あり",
+              "text": "差し戻し",
+              "kind": "danger"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

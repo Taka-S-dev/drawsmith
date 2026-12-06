@@ -1,0 +1,13 @@
+{
+  "pattern": "cycle",
+  "center": "改善の輪",
+  "steps": [
+    "計画",
+    "実行",
+    "評価",
+    {
+      "text": "改善",
+      "highlight": true
+    }
+  ]
+}

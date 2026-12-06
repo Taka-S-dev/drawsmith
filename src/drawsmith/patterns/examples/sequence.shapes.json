@@ -1,0 +1,66 @@
+{
+  "pattern": "sequence",
+  "numbered": true,
+  "participants": [
+    {
+      "id": "c",
+      "label": "画面"
+    },
+    {
+      "id": "s",
+      "label": "注文 API",
+      "highlight": true
+    }
+  ],
+  "steps": [
+    {
+      "from": "c",
+      "to": "s",
+      "text": "注文を送る（商品と数）"
+    },
+    {
+      "from": "s",
+      "to": "c",
+      "text": "受付番号を返す"
+    },
+    {
+      "aside": "以降（破線）は後から届く"
+    },
+    {
+      "from": "s",
+      "to": "c",
+      "text": "在庫を確保した知らせ",
+      "dashed": true
+    },
+    {
+      "note": "内容を見直す",
+      "right_of": "c",
+      "step": true
+    },
+    {
+      "from": "c",
+      "to": "s",
+      "text": "注文を確定する",
+      "dashed": true
+    },
+    {
+      "band": "支払い",
+      "highlight": true,
+      "steps": [
+        {
+          "from": "c",
+          "to": "s",
+          "text": "支払う",
+          "dashed": true
+        },
+        {
+          "from": "s",
+          "to": "c",
+          "text": "領収書",
+          "dashed": true,
+          "reply": true
+        }
+      ]
+    }
+  ]
+}

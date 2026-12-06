@@ -1,0 +1,310 @@
+"""Flow: steps top to bottom, with decisions, loops back and ends.
+
+    {"pattern": "flow", "numbered": true,
+     "steps": [
+       {"id": "open", "text": "返却箱を開ける"},
+       {"id": "left", "text": "本が残る？", "no": "end"},
+       {"text": "本を 1 冊取り出す"},
+       {"text": "予約がある？", "no": "left"},
+       {"text": "予約した人に知らせる"},
+       {"text": "取り置きの棚に置く", "next": "left"},
+       {"id": "end", "text": "終わり", "end": true}]}
+
+A step with "no" (or "yes") is a decision: the other answer goes on to the
+next step. "next" jumps elsewhere; "end": true stops. The layout:
+
+- one column, every box as wide as the widest, so the flow reads straight down;
+- the answer that goes on is labelled beside the arrow down; an end reached
+  from a decision sits to its right, on the line that leads to it;
+- lines back up (loops) run on the left, every line back to the same step
+  merged into one, joining it from the side; jumps forward run on the right;
+- steps are numbered ①②③ when "numbered" is set, so code and text can point at them.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from .base import Figure, Source, box_size, check_keys, circled, flag, measure, text_of, wrap
+
+KEYS = {"steps", "numbered", "answers"}
+STEP_KEYS = {"id", "text", "yes", "no", "next", "end", "style"}
+STYLES = ("default", "strong", "emphasis", "subtle", "success", "danger", "warning")
+
+
+@dataclass
+class Step:
+    index: int
+    id: str
+    text: str
+    yes: str | None
+    no: str | None
+    next: str | None
+    end: bool
+    style: str | None
+    line: int | None
+    number: int = 0
+    side: bool = False  # an end placed beside the decision that leads to it
+    x: float = 0.0
+    y: float = 0.0
+    w: float = 0.0
+    h: float = 0.0
+    shape_id: str = ""
+
+    @property
+    def decision(self) -> bool:
+        return self.yes is not None or self.no is not None
+
+    @property
+    def cy(self) -> float:
+        return self.y + self.h / 2
+
+
+def _read(src: Source, data: dict) -> tuple[list[Step], tuple[str, str], bool]:
+    raw = data.get("steps")
+    steps: list[Step] = []
+    if not isinstance(raw, list) or len(raw) < 2:
+        src.error(src.at("steps"), 'steps に、手順を 2 つ以上並べる（[{"text": "受け付ける"}, {"text": "在庫がある？", "no": "断る"}, ...]）')
+        return steps, ("はい", "いいえ"), False
+    answers = data.get("answers", ["はい", "いいえ"])
+    if not (isinstance(answers, list) and len(answers) == 2 and all(isinstance(a, str) for a in answers)):
+        src.error(src.at("answers"), 'answers は判断の答えの言葉を 2 つ（["はい", "いいえ"] など）', "BAD_VALUE")
+        answers = ["はい", "いいえ"]
+    ids: dict[str, int] = {}
+    for n, raw_step in enumerate(raw):
+        line = src.at("steps", n)
+        where = f"steps[{n}] "
+        if isinstance(raw_step, str):
+            raw_step = {"text": raw_step}
+        if not isinstance(raw_step, dict):
+            src.error(line, f"{where}は {{\"text\": ...}} か文字にする")
+            continue
+        check_keys(src, where, raw_step, STEP_KEYS, line)
+        step_id = raw_step.get("id", f"#{n}")
+        if not isinstance(step_id, str) or not step_id:
+            src.error(line, f"{where}id は文字にする")
+            continue
+        if step_id in ids:
+            src.error(line, f"{where}id「{step_id}」が重なっている")
+            continue
+        style = raw_step.get("style")
+        if style is not None and style not in STYLES:
+            src.error(line, f"{where}style は {', '.join(STYLES)} のどれか（いまは {style!r}）", "BAD_VALUE")
+            style = None
+        refs = {}
+        for key in ("yes", "no", "next"):
+            value = raw_step.get(key)
+            if value is not None and not isinstance(value, str):
+                src.error(line, f"{where}{key} は行き先の手順の id（文字）にする", "BAD_VALUE")
+                value = None
+            refs[key] = value
+        if refs["next"] and (refs["yes"] or refs["no"]):
+            src.error(line, f"{where}next と yes・no は一緒に使えない（判断の行き先は yes・no で書く）")
+        end = flag(src, raw_step, "end", where, line)
+        if end and (refs["next"] or refs["yes"] or refs["no"]):
+            src.error(line, f"{where}end の手順に行き先は書けない")
+        ids[step_id] = len(steps)
+        steps.append(Step(len(steps), step_id, text_of(src, raw_step.get("text"), f"{where}text ", line), refs["yes"], refs["no"],
+                          refs["next"], end, style, line))
+    for step in steps:
+        for key in ("yes", "no", "next"):
+            target = getattr(step, key)
+            if target is not None and target not in ids:
+                known = "、".join(f"「{s.id}」" for s in steps if not s.id.startswith("#"))
+                src.error(step.line, f"「{step.text}」の {key} の行き先「{target}」という手順がない（id を付けた手順: {known or 'なし'}）", "BAD_VALUE")
+            elif target == step.id:
+                src.error(step.line, f"「{step.text}」の {key} が自分自身を指している")
+    return steps, (answers[0], answers[1]), flag(src, data, "numbered", "", src.at("numbered"))
+
+
+def layout(src: Source, data: dict, fig: Figure, area) -> None:
+    steps, (yes_word, no_word), numbered = _read(src, data)
+    src.raise_errors()
+    t = fig.tokens
+    body, small = t.body, t.small
+    by_id = {s.id: s for s in steps}
+
+    # Where each step goes: a decision to its two answers (the one not named goes
+    # on to the next step), any other step to "next" or the step after it.
+    def after(s: Step) -> str | None:
+        return steps[s.index + 1].id if s.index + 1 < len(steps) else None
+
+    outgoing: dict[str, list] = {}
+    for s in steps:
+        if s.end:
+            outgoing[s.id] = []
+        elif s.decision:
+            pairs = [(s.yes or after(s), yes_word), (s.no or after(s), no_word)]
+            outgoing[s.id] = [(target, word) for target, word in pairs if target]
+        else:
+            target = s.next or after(s)
+            outgoing[s.id] = [(target, None)] if target else []
+    incoming: dict[str, list] = {s.id: [] for s in steps}
+    for s in steps:
+        for target, word in outgoing[s.id]:
+            incoming[target].append((s, word))
+
+    # An end reached from one decision only, from above, sits beside it.
+    for s in steps:
+        sources = incoming[s.id]
+        if s.end and len(sources) == 1 and sources[0][0].decision and sources[0][0].index < s.index:
+            s.side = True
+    column = [s for s in steps if not s.side]
+    row = {s.id: n for n, s in enumerate(column)}
+    count = 0
+    for s in column:
+        if numbered and not s.end:
+            count += 1
+            s.number = count
+
+    def label(s: Step) -> str:
+        return f"{circled(s.number)} {s.text}" if s.number else s.text
+
+    wrap_w = t.em(12) if not area else min(t.em(12), area[0] * 0.6)
+    texts = {s.id: wrap(label(s), wrap_w, body) for s in steps}
+    col_w = max((box_size(texts[s.id], body, t, min_w=t.em(7))[0] for s in column if not s.decision), default=t.em(7))
+    # A diamond holds text in its middle half: one long line makes it four times as
+    # wide as tall. Wrapped to about the column's width, it stays near 2 : 1.
+    for s in steps:
+        if s.decision and measure(texts[s.id], body)[0] * 2 > col_w * 1.4:
+            texts[s.id] = wrap(label(s), max(col_w * 0.75 - t.pad, t.em(7)), body)
+    for s in steps:
+        tw, th = measure(texts[s.id], body)
+        if s.decision:
+            s.w = max(col_w * 1.15, 2 * tw + 2 * t.pad + 16)
+            s.h = max(2 * th + t.pad, t.em(2.4))
+        else:
+            s.w = col_w if not s.side else box_size(texts[s.id], body, t, min_w=t.em(5))[0]
+            s.h = box_size(texts[s.id], body, t)[1]
+    diamond_w = max((s.w for s in steps if s.decision), default=0)
+    for s in steps:
+        if s.decision:
+            s.w = diamond_w  # one width for every decision, so the column's edges line up
+
+    # Down the column; a labelled gap is tall enough for "はい" beside the arrow.
+    def down(s: Step):
+        if s.id not in row or row[s.id] + 1 >= len(column):
+            return None
+        below = column[row[s.id] + 1].id
+        return next(((target, word) for target, word in outgoing[s.id] if target == below), None)
+
+    gap = t.em(1.0)
+    labelled_gap = t.em(1.0) + small * 1.4
+    y = 0.0
+    for s in column:
+        s.x, s.y = -s.w / 2, y
+        edge = down(s)
+        y += s.h + (labelled_gap if edge and edge[1] else gap)
+    for s in steps:
+        if s.side:
+            source, word = incoming[s.id][0]
+            s.x = source.x + source.w + measure(word, small)[0] + t.em(1.6)
+            s.y = source.cy - s.h / 2
+
+    def style_of(s: Step) -> str:
+        if s.style:
+            return s.style
+        if s.end or (s is column[0] and not s.decision):
+            return "emphasis"  # where the flow starts and stops: marked, not highlighted
+        return "subtle" if s.decision else "default"
+
+    for s in steps:
+        fig.at = s.line
+        s.shape_id = fig.box(s.x, s.y, s.w, s.h, texts[s.id], kind="diamond" if s.decision else "round",
+                             style=style_of(s), bold=s.end or s is column[0], id=f"_{s.id}")
+
+    # Every edge: straight down to the step below, beside to an end of its own,
+    # or along a side of the column.
+    groups: dict[tuple, list] = {}  # (target, up or down) -> [(source, word)]
+    for s in steps:
+        for target_id, word in outgoing[s.id]:
+            target = by_id[target_id]
+            fig.at = s.line
+            if down(s) == (target_id, word):
+                fig.line(s.shape_id, target.shape_id, arrow=True, label=word, from_side="bottom", to_side="top",
+                         font_size=round(small, 2) if word else None)
+            elif target.side:
+                fig.line(s.shape_id, target.shape_id, arrow=True, label=word, from_side="right", to_side="left",
+                         font_size=round(small, 2) if word else None)
+            else:
+                groups.setdefault((target_id, "up" if row[target_id] < row[s.id] else "down"), []).append((s, word))
+
+    # Lines along one side must nest or keep apart; one that would cross another
+    # (or meet it on a row) goes to the other side. Loops back go left first,
+    # jumps ahead right; a row with an end beside it is closed on the right.
+    blocked_right = {row[incoming[s.id][0][0].id] for s in steps if s.side}
+
+    def span(key) -> tuple[int, int]:
+        rows = [row[key[0]]] + [row[src.id] for src, _ in groups[key]]
+        return min(rows), max(rows)
+
+    def clash(a, b) -> bool:
+        (a0, a1), (b0, b1) = a, b
+        if a1 < b0 or b1 < a0:
+            return False  # apart
+        if (a0 < b0 and b1 < a1) or (b0 < a0 and a1 < b1):
+            return False  # one inside the other
+        return True
+
+    keys = sorted(groups, key=lambda k: span(k)[1] - span(k)[0])
+
+    def natural(key) -> str:
+        return "left" if key[1] == "up" else "right"
+
+    def cost(sides: dict) -> tuple[int, int]:
+        """(crossings, lines off their natural side): the fewer the better, crossings first."""
+        crossings = 0
+        for n, a in enumerate(keys):
+            rows_used = {row[a[0]]} | {row[src.id] for src, _ in groups[a]}
+            if sides[a] == "right" and rows_used & blocked_right:
+                crossings += 1
+            for b in keys[n + 1:]:
+                if sides[a] == sides[b] and clash(span(a), span(b)):
+                    crossings += 1
+        return crossings, sum(1 for k in keys if sides[k] != natural(k))
+
+    if len(keys) <= 10:
+        import itertools
+
+        best = None
+        for choice in itertools.product(("left", "right"), repeat=len(keys)):
+            sides = dict(zip(keys, choice))
+            if best is None or cost(sides) < cost(best):
+                best = sides
+        sides = best or {}
+    else:  # too many to try every way: each on its natural side unless that crosses
+        sides = {}
+        for key in keys:
+            other = "right" if natural(key) == "left" else "left"
+            sides[key] = natural(key)
+            if any(sides.get(o) == natural(key) and clash(span(key), span(o)) for o in sides if o != key):
+                sides[key] = other
+    placed: dict[str, list] = {"left": [k for k in keys if sides.get(k) == "left"], "right": [k for k in keys if sides.get(k) == "right"]}
+
+    lane = t.em(0.9)
+    columns_left = min(s.x for s in column)
+    columns_right = max([s.x + s.w for s in steps] + [0.0])
+    for side, keys in placed.items():
+        if not keys:
+            continue
+        words = [measure(w, small)[0] for key in keys for _, w in groups[key] if w]
+        stub = max(words, default=0) + t.em(1.4)
+        depth: dict = {}
+        for key in keys:  # shortest first: a line's lane is one outside every line it encloses or crosses
+            inner = [depth[o] for o in depth if (span(o)[0] >= span(key)[0] and span(o)[1] <= span(key)[1]) or clash(span(o), span(key))]
+            depth[key] = 1 + max(inner, default=-1)
+        for key in keys:
+            target = by_id[key[0]]
+            sources = groups[key]
+            if side == "left":
+                x = columns_left - stub - depth[key] * lane
+            else:
+                x = columns_right + stub + depth[key] * lane
+            ys = [target.cy] + [src.cy for src, _ in sources]
+            for src, word in sources:
+                fig.at = src.line
+                edge = src.x if side == "left" else src.x + src.w
+                fig.line((edge, src.cy), (x, src.cy), label=word, font_size=round(small, 2) if word else None)
+            fig.at = target.line
+            fig.line((x, min(ys)), (x, max(ys)))  # one line for every way to this step
+            fig.line((x, target.cy), target.shape_id, arrow=True, to_side=side)

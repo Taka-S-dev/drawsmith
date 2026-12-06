@@ -1,0 +1,287 @@
+"""Patterns: figures written as what is to be said ("these participants send
+these messages") and laid out by the tool, with one set of design rules.
+
+The tests check the rules a reader relies on, on the laid-out figure: every
+label between its own lifelines and above its arrow, lifelines broken where
+text sits on them, bands of one width, text at the size asked for on the
+slide, theme colours and one group in PowerPoint, and mistakes reported on
+their own line."""
+
+import json
+import re
+import unittest
+import zipfile
+
+from helpers import TempDirCase
+
+from drawsmith import render
+from drawsmith.shapes import ShapesError, build
+
+try:
+    import pptx  # noqa: F401
+
+    HAVE_PPTX = True
+except ImportError:
+    HAVE_PPTX = False
+
+PX_PER_PT = 4 / 3
+
+BANDS = {
+    "pattern": "sequence",
+    "participants": [{"id": "c", "label": "画面"}, {"id": "s", "label": "注文 API"}],
+    "steps": [
+        {"band": "1. 注文を受ける", "highlight": True, "steps": [
+            {"from": "c", "to": "s", "text": "注文を送る"},
+            {"from": "s", "to": "c", "text": "受付番号を返す"}]},
+        {"band": "2. 支払いを受ける", "steps": [
+            {"from": "c", "to": "s", "text": "OrderId + Payment"},
+            {"from": "s", "to": "c", "text": "Accepted 〜 Paid"}]},
+    ],
+}
+
+ORDERING = {
+    "pattern": "sequence",
+    "participants": [
+        {"id": "caller", "label": "呼び出す側"}, {"id": "api", "label": "注文 API", "highlight": True},
+        {"id": "stock", "label": "在庫"}, {"id": "mail", "label": "メール送信"}],
+    "steps": [
+        {"from": "caller", "to": "api", "text": "order(…, 急ぎ=はい)", "activate": True},
+        {"loop": "商品ごと（n 回）", "steps": [
+            {"from": "api", "to": "stock", "text": "数を問い合わせる"},
+            {"from": "stock", "to": "api", "text": "残りの数（倉庫ごと）", "reply": True}]},
+        {"from": "api", "to": "mail", "text": "知らせを頼む（離れた相手）"},
+        {"from": "api", "to": "caller", "text": "受付番号", "reply": True},
+    ],
+}
+
+
+def drawn(source: dict):
+    return build(json.dumps(source, ensure_ascii=False, indent=1), "図.shapes.json")
+
+
+def texts(drawing):
+    return {t["text"]: t for t in drawing.layout["texts"]}
+
+
+def lines(drawing):
+    return [e for e in drawing.layout["edges"] if e["start"] is None and e["end"] is None]
+
+
+class SequenceLayoutTest(unittest.TestCase):
+    def test_the_figures_draw_without_a_warning(self):
+        for source in (BANDS, ORDERING):
+            with self.subTest(source["participants"][0]["label"]):
+                self.assertEqual([str(w) for w in drawn(source).warnings], [])
+
+    def test_each_label_is_above_its_arrow_and_between_its_lifelines(self):
+        d = drawn(ORDERING)
+        boxes = {b["box"].text: b["box"] for b in d.layout["boxes"] if b["box"].text}
+        centre = {name: boxes[name].cx for name in ("呼び出す側", "注文 API", "在庫", "メール送信")}
+        arrows = [e for e in lines(d) if e["head"] in ("end", "both")]
+        for step, (a, b) in {
+            "数を問い合わせる": ("注文 API", "在庫"),
+            "知らせを頼む（離れた相手）": ("注文 API", "メール送信"),
+            "受付番号": ("呼び出す側", "注文 API"),
+        }.items():
+            with self.subTest(step):
+                label = texts(d)[step]
+                x0, y0, x1, y1 = label["rect"]
+                left, right = sorted((centre[a], centre[b]))
+                self.assertGreaterEqual(x0, left)
+                self.assertLessEqual(x1, right)
+                below = [e for e in arrows if e["points"][0][1] > y1 and min(p[0] for p in e["points"]) < x1 and max(p[0] for p in e["points"]) > x0]
+                self.assertTrue(below, "no arrow under the label")
+                self.assertLess(min(e["points"][0][1] for e in below) - y1, PX_PER_PT * 18)  # right above it
+
+    def test_lifelines_stop_where_text_sits_on_them(self):
+        d = drawn(ORDERING)
+        dashed = [e for e in lines(d) if e["item"].get("dashed") and e["points"][0][0] == e["points"][1][0]]
+        self.assertTrue(dashed)
+        for text in d.layout["texts"]:
+            x0, y0, x1, y1 = text["rect"]
+            for e in dashed:
+                (x, a), (_, b) = e["points"]
+                if x0 < x < x1:
+                    self.assertFalse(min(a, b) < y1 and max(a, b) > y0, f"a lifeline runs through 「{text['text']}」")
+
+    def test_bands_are_one_width_and_hold_their_heading(self):
+        d = drawn(BANDS)
+        bands = [f["rect"] for f in d.layout["frames"]]
+        self.assertEqual(len(bands), 2)
+        self.assertEqual({(round(r[0], 1), round(r[2], 1)) for r in bands}.__len__(), 1)
+        heading = texts(d)["1. 注文を受ける"]["rect"]
+        self.assertTrue(any(r[0] <= heading[0] and heading[2] <= r[2] and r[1] <= heading[1] and heading[3] <= r[3] for r in bands))
+
+    def test_numbers_count_messages_and_steps_in_notes(self):
+        source = {
+            "pattern": "sequence", "numbered": True, "participants": ["客", "店"],
+            "steps": [
+                {"from": "客", "to": "店", "text": "注文"},
+                {"note": "在庫を見る", "right_of": "店", "step": True},
+                {"note": "ただのメモ", "over": "客"},
+                {"from": "店", "to": "客", "text": "品物", "reply": True},
+            ],
+        }
+        d = drawn(source)
+        self.assertIn("① 注文", texts(d))
+        notes = {b["box"].text for b in d.layout["boxes"] if b["box"].kind == "note"}
+        self.assertEqual(notes, {"② 在庫を見る", "ただのメモ"})
+        self.assertIn("③ 品物", texts(d))
+
+    def test_a_long_label_wraps_to_its_room_in_a_given_size(self):
+        source = dict(BANDS, size=[10, 12])
+        source["steps"] = [{"from": "c", "to": "s", "text": "とても長いメッセージの名前で、一行には入りきらない説明"}]
+        d = drawn(source)
+        label = next(t for t in d.layout["texts"] if t["text"].startswith("とても"))
+        self.assertIn("\n", label["text"])
+        self.assertEqual([str(w) for w in d.warnings], [])
+
+    def test_text_is_the_size_asked_for_in_points(self):
+        d = drawn(dict(BANDS, font_size=20))
+        self.assertAlmostEqual(d.layout["base_size"], 20 * PX_PER_PT, places=1)
+
+    def test_a_size_too_small_says_so_once(self):
+        d = drawn(dict(BANDS, size=[8, 4]))
+        codes = [w.code for w in d.warnings]
+        self.assertEqual(codes.count("PATTERN_OVERFLOW"), 1)
+        self.assertFalse(any("canvas" in str(w) for w in d.warnings))
+        self.assertIn('width="8cm"', d.svg)
+
+
+class SequenceMistakeTest(unittest.TestCase):
+    def errors(self, source: dict):
+        with self.assertRaises(ShapesError) as caught:
+            drawn(source)
+        return caught.exception.diagnostics
+
+    def test_an_unknown_participant_is_reported_on_its_line(self):
+        source = json.loads(json.dumps(BANDS))
+        source["steps"][1]["steps"][0]["to"] = "x"
+        [error] = self.errors(source)
+        self.assertEqual(error.code, "BAD_VALUE")
+        self.assertIn("「c」", error.message)  # the participants there are
+        text = json.dumps(source, ensure_ascii=False, indent=1)
+        self.assertIn('"to": "x"', text.splitlines()[error.line - 1 + 2])  # the step starts on its line
+
+    def test_misspelt_keys_and_patterns(self):
+        [error] = self.errors(dict(BANDS, numberd=True))
+        self.assertEqual(error.code, "UNKNOWN_KEY")
+        self.assertIn("numbered", error.message)
+        [error] = self.errors(dict(BANDS, pattern="sequense"))
+        self.assertIn("sequence", error.message)
+
+    def test_a_step_must_be_one_thing(self):
+        source = dict(BANDS, steps=[{"from": "c", "to": "s", "note": "x"}])
+        self.assertIn("どれか 1 つ", self.errors(source)[0].message)
+
+
+RETURNS = {
+    "pattern": "flow", "numbered": True,
+    "steps": [
+        {"id": "open", "text": "返却箱を開ける"},
+        {"id": "left", "text": "本が残る？", "no": "end"},
+        {"text": "本を 1 冊取り出す"},
+        {"text": "予約がある？", "no": "left"},
+        {"text": "予約した人に知らせる"},
+        {"text": "取り置きの棚に置く", "next": "left"},
+        {"id": "end", "text": "終わり", "end": True},
+    ],
+}
+
+EXPENSE = {
+    "pattern": "lanes",
+    "lanes": [
+        {"label": "申請する人", "passes": "申請書と領収書", "steps": [
+            {"text": "領収書", "kind": "data"}, {"text": "申請書に\n書く", "kind": "process"}, {"text": "申請書", "kind": "product"}]},
+        {"label": "承認する人", "steps": [
+            {"text": "規程と\n照らす", "kind": "process", "results": [
+                {"if": "規程どおり", "text": "承認", "kind": "success"},
+                {"if": "不備あり", "text": "差し戻し", "kind": "danger"}]}]},
+    ],
+}
+
+
+def box_named(d, text):
+    return next(b["box"] for b in d.layout["boxes"] if b["box"].text.endswith(text))
+
+
+class FlowLayoutTest(unittest.TestCase):
+    def test_draws_cleanly_with_numbers(self):
+        d = drawn(RETURNS)
+        self.assertEqual([str(w) for w in d.warnings], [])
+        self.assertEqual(box_named(d, "返却箱を開ける").text, "① 返却箱を開ける")
+        self.assertEqual(box_named(d, "終わり").text, "終わり")  # the end is not a numbered step
+        self.assertEqual(box_named(d, "本が残る？").kind, "diamond")
+
+    def test_every_way_back_to_a_step_is_one_line(self):
+        d = drawn(RETURNS)
+        column_left = min(b["box"].x for b in d.layout["boxes"] if b["box"].text != "終わり")
+        vertical = [e for e in d.layout["edges"] if e["start"] is None and e["end"] is None
+                    and e["points"][0][0] == e["points"][-1][0] and e["points"][0][0] < column_left]
+        self.assertEqual(len(vertical), 1)  # ④'s "no" and ⑥ both go back to ② along it
+        target = box_named(d, "本が残る？")
+        arrow_in = [e for e in d.layout["edges"] if e["end"] is target]
+        self.assertTrue(any(e["start"] is None for e in arrow_in))
+
+    def test_the_end_sits_beside_its_decision(self):
+        d = drawn(RETURNS)
+        decision, end = box_named(d, "本が残る？"), box_named(d, "終わり")
+        self.assertAlmostEqual(decision.cy, end.cy, places=1)
+        self.assertGreater(end.x, decision.x + decision.w)
+
+    def test_column_boxes_are_one_width(self):
+        d = drawn(RETURNS)
+        widths = {round(b["box"].w, 1) for b in d.layout["boxes"] if b["box"].kind == "round" and b["box"].text != "終わり"}
+        self.assertEqual(len(widths), 1)
+
+    def test_a_missing_target_names_the_ids_there_are(self):
+        source = json.loads(json.dumps(RETURNS))
+        source["steps"][3]["no"] = "lefft"
+        with self.assertRaises(ShapesError) as caught:
+            drawn(source)
+        [error] = caught.exception.diagnostics
+        self.assertIn("「left」", error.message)
+        self.assertEqual(error.line, 17)
+
+
+class LanesLayoutTest(unittest.TestCase):
+    def test_lanes_are_one_height_and_the_hand_over_is_straight(self):
+        d = drawn(EXPENSE)
+        self.assertEqual([str(w) for w in d.warnings], [])
+        frames = [f["rect"] for f in d.layout["frames"]]
+        self.assertEqual({(round(f[1], 1), round(f[3], 1)) for f in frames}.__len__(), 1)
+        hand_over = next(e for e in d.layout["edges"] if e["label"] and e["label"]["text"] == "申請書と領収書")
+        self.assertAlmostEqual(hand_over["points"][0][1], hand_over["points"][-1][1], places=1)
+
+    def test_outcomes_keep_their_meaning_and_conditions_label_their_lines(self):
+        d = drawn(EXPENSE)
+        self.assertEqual(box_named(d, "承認").style, "success")
+        self.assertEqual(box_named(d, "差し戻し").style, "danger")
+        labels = {e["label"]["text"] for e in d.layout["edges"] if e["label"]}
+        self.assertEqual(labels, {"申請書と領収書", "規程どおり", "不備あり"})
+
+    def test_a_label_inside_a_lane_sits_on_the_lane_colour(self):
+        d = drawn(EXPENSE)
+        label = next(e["label"] for e in d.layout["edges"] if e["label"] and e["label"]["text"] == "規程どおり")
+        self.assertIsNotNone(label["frame"])
+        self.assertIn('fill="#F1F3F4" fill-opacity="0.92"', d.svg)
+
+
+@unittest.skipIf(not HAVE_PPTX, "python-pptx がない")
+class SequencePowerPointTest(TempDirCase):
+    def test_one_group_theme_colours_and_text_at_size(self):
+        src = self.write("注文の流れ.shapes.json", json.dumps(BANDS, ensure_ascii=False))
+        result = render(src, formats=["pptx"])
+        self.assertTrue(result.ok, result.errors)
+        with zipfile.ZipFile(self.dir / "注文の流れ.pptx") as z:
+            xml = z.read("ppt/slides/slide1.xml").decode("utf-8")
+        self.assertEqual(xml.count("<p:grpSp>"), 1)
+        sizes = set(re.findall(r'<a:rPr[^>]*\bsz="(\d+)"', xml))
+        self.assertIn("1800", sizes)  # 18 pt on the slide, as asked
+        self.assertFalse({s for s in sizes if int(s) < 1200}, sizes)
+        self.assertIn('<a:schemeClr val="accent1">', xml)  # the highlighted heading follows the deck
+        self.assertNotIn("srgbClr", re.sub(r"<a:srgbClr val=\"(FFFFFF)\"/>", "", xml))
+
+
+if __name__ == "__main__":
+    unittest.main()
