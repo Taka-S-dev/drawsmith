@@ -21,6 +21,7 @@ python -m pip install --user -e .
 drawsmith doctor                 # 使えるエンジンを調べる
 drawsmith setup mermaid          # Node.js が要る。入っている Chrome / Edge を使う
 drawsmith setup plantuml         # Java 11 以降が要る。MIT 版の jar を落としてハッシュを確かめる
+drawsmith setup python           # Windows。.py の図を動かす箱と、その中で使う Python（numpy・matplotlib 入り）
 ```
 
 Graphviz（`dot`）と matplotlib は、それぞれ普通に入れておく。図形（`.shapes.json`）は何も要らない（PNG には Chrome か Edge が要る）。
@@ -35,12 +36,18 @@ Graphviz（`dot`）と matplotlib は、それぞれ普通に入れておく。�
 - Mermaid：npm は利用者の `.npmrc` に従うので、社内のレジストリ（ミラー）があればそのまま `drawsmith setup mermaid` で入る。
   それもない環境では、ネットにつながる同じ OS の PC で `drawsmith setup mermaid` を実行し、
   できた `%LOCALAPPDATA%\drawsmith\mermaid` フォルダを、そのまま同じ場所へ写す（依存も含めて丸ごと入っているため）
+- 箱で使う Python：ネットにつながる PC で、python.org の `python-3.13.17-embed-amd64.zip` と、
+  `pip download --only-binary=:all: --platform win_amd64 --python-version 3.13 -r requirements.txt -d wheels`
+  （`requirements.txt` は `src/drawsmith/engines/python/` のもの）で wheel を落とし、手元から入れる（どちらも固定したハッシュで確かめる）
+  ```
+  drawsmith setup python --python-zip python-3.13.17-embed-amd64.zip --python-wheels wheels
+  ```
 
 ## 使い方
 
 ```
 drawsmith render 流れ.mmd クラス.puml 呼び出し.dot 構成.shapes.json [--json] [--open]
-drawsmith render 計測.py --allow-script      # matplotlib のスクリプトは、付けたときだけ動かす
+drawsmith render 計測.py --allow-script --input 計測.csv   # matplotlib のスクリプトは、付けたときだけ箱の中で動かす
 drawsmith render 説明.md                     # 図のブロックを描いて 説明.rendered.md を作る
 drawsmith render 流れ.mmd --theme mono       # 白黒で印刷しても読める色（DRAWSMITH_THEME=mono でも）
 drawsmith render 流れ.mmd --theme 資料.pptx  # その資料のテーマの色とフォントで描く
@@ -67,7 +74,7 @@ Office で直したあとは、その Office のファイルが正本になる�
 | `.mmd` `.mermaid` | Mermaid（mermaid-cli、通信を塞いだブラウザで描く） |
 | `.puml` `.plantuml` `.pu` | PlantUML（SANDBOX で動かす） |
 | `.dot` `.gv` | Graphviz |
-| `.py` | matplotlib（Python のコードとして動かすので、`--allow-script` を付けたときだけ描く。スクリプトは図を描くだけ。保存はこの道具が行う） |
+| `.py` | matplotlib（Python のコードとして動かすので、`--allow-script` を付けたときだけ描く。Windows では、OS が通信もファイルも閉じた箱の中で、スクリプトと `--input` で渡したファイルの写しだけを見せて動かす。スクリプトは図を描くだけ。保存はこの道具が行う） |
 | `.shapes.json` | 図形（自前。重なりやはみ出しを注意として返す。draw.io の形式でも出せる）。`"pattern"` を書けば、シーケンス図・フローチャート・比較・構成などの定番の図を、言いたいことだけから並べる |
 | `.chart.json` | 数値のグラフ（棒・折れ線・積み上げ・円・散布図。PowerPoint・Excel で直せるグラフとしても出せる） |
 | `.md` `.markdown` | 中の `mermaid`・`plantuml`・`dot`・`shapes`・`chart` のブロック |

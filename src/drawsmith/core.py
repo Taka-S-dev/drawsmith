@@ -107,6 +107,8 @@ class Options:
     theme: str = "default"  # "default", "mono", or "custom" when colours come from a theme file
     palette: object = None  # theme.Palette for "custom"
     inputs: tuple[str, ...] = ()  # files read besides the source (the theme's deck or colour file)
+    isolated: bool = True  # run a script in the box (isolation.py); False only with --no-isolation
+    script_inputs: tuple[str, ...] = ()  # files a script may read, copied next to it in the box
 
 
 class RenderError(Exception):
@@ -144,16 +146,21 @@ def render(
     force: bool = False,
     min_pt: float | None = None,
     allow_scripts: bool = False,
+    script_inputs: tuple | list = (),
+    isolated: bool = True,
 ) -> Result:
     """Render one source file. Never raises for problems in the source: they are in Result.errors.
 
     A matplotlib script (.py) is Python code and runs as such: it is drawn only
     with allow_scripts=True (`--allow-script`), for a script the person wrote or
-    has read. A chart (.chart.json) draws the same kinds of graph without code.
+    has read. It runs in a box the operating system keeps closed (isolation.py),
+    seeing a copy of itself and of `script_inputs` only; where no box is
+    available it is refused unless isolated=False (`--no-isolation`). A chart
+    (.chart.json) draws the same kinds of graph without code.
     """
     return render_many(
         [source], formats=formats, out_dir=out_dir, timeout=timeout, theme=theme, use_cache=use_cache, fit=fit, force=force,
-        min_pt=min_pt, allow_scripts=allow_scripts,
+        min_pt=min_pt, allow_scripts=allow_scripts, script_inputs=script_inputs, isolated=isolated,
     )[0]
 
 
@@ -237,6 +244,8 @@ def plan(
     force: bool = False,
     min_pt: float | None = None,
     allow_scripts: bool = False,
+    script_inputs: tuple | list = (),
+    isolated: bool = True,
 ) -> Plan:
     """Everything a run would read and write, checked, without writing anything."""
     from . import markdown
@@ -278,6 +287,23 @@ def plan(
     if palette is not None and palette.font and palette.font not in FONT_FAMILIES:
         fonts = (palette.font, *FONT_FAMILIES)
 
+    # What a script may read besides itself: named files only, copied next to it in the box.
+    from .isolation import unavailable
+
+    box_missing = unavailable() if isolated and allow_scripts else None
+    input_problems, input_names, checked = [], set(), []
+    for given in script_inputs:
+        path = Path(given)
+        if not path.is_file():
+            input_problems.append(f"入力 {path} がない（--input にはファイルを渡す）")
+        elif path.name in input_names:
+            input_problems.append(f"入力の名前 {path.name} が 2 つある（箱の中では同じフォルダに並ぶので、名前を変える）")
+        else:
+            input_names.add(path.name)
+            checked.append(str(path.resolve()))
+            result.inputs.append(path)
+    checked_inputs = tuple(checked)
+
     def job_for(owner: int, src: Path, data: bytes | None, target: Path) -> Job:
         job = Job(owner=owner, src=src, adapter=None, out_base=None)
         if data is None:
@@ -291,9 +317,19 @@ def plan(
             job.errors.append(Diagnostic(str(src), None, message, "UNKNOWN_EXTENSION"))
             return job
         job.adapter = adapter
-        if adapter.name == "matplotlib" and not allow_scripts:
-            job.errors.append(Diagnostic(str(src), None, SCRIPT_NOT_ALLOWED, "SCRIPT_NOT_ALLOWED"))
-            return job
+        if adapter.name == "matplotlib":
+            if not allow_scripts:
+                job.errors.append(Diagnostic(str(src), None, SCRIPT_NOT_ALLOWED, "SCRIPT_NOT_ALLOWED"))
+                return job
+            if isolated and box_missing:
+                message = f"{box_missing}。箱なしで動かすなら --no-isolation を付ける（そのときスクリプトは、中の見張りだけで動く）"
+                job.errors.append(Diagnostic(str(src), None, message, "ISOLATION_UNAVAILABLE"))
+                return job
+            unusable = [why for why in input_problems] + ([f"入力の名前が、スクリプトの名前（{src.name}）と同じ"] if src.name in input_names else [])
+            if unusable:
+                for why in unusable:
+                    job.errors.append(Diagnostic(str(src), None, why, "INPUT_UNUSABLE"))
+                return job
         made = tuple(f for f in formats if f in adapter.formats)
         if not made:
             message = f"{adapter.name} は {', '.join(formats)} を出せない（出せるのは {', '.join(adapter.formats)}）"
@@ -308,7 +344,10 @@ def plan(
         # measurements look at it. An SVG nobody asked for is removed after.
         internal = made if "svg" in made or "svg" not in adapter.formats else ("svg", *made)
         given = (str(Path(theme).resolve()),) if palette is not None else ()
-        job.options = Options(formats=internal, timeout=timeout, theme=theme_name, fonts=fonts, palette=palette, inputs=given)
+        job.options = Options(
+            formats=internal, timeout=timeout, theme=theme_name, fonts=fonts, palette=palette, inputs=given,
+            isolated=isolated, script_inputs=checked_inputs if adapter.name == "matplotlib" else (),
+        )
         job.formats = made
         job.out_base = target / source_stem(src, adapter)
         job.key = _source_key(data, adapter, job.options)
@@ -519,6 +558,8 @@ def render_many(
     force: bool = False,
     min_pt: float | None = None,
     allow_scripts: bool = False,
+    script_inputs: tuple | list = (),
+    isolated: bool = True,
 ) -> list[Result]:
     """Render several files, handing each engine all of its files at once.
 
@@ -529,7 +570,7 @@ def render_many(
     """
     from . import markdown
 
-    the_plan = plan(sources, formats, out_dir, timeout, theme, fit, force, min_pt, allow_scripts)
+    the_plan = plan(sources, formats, out_dir, timeout, theme, fit, force, min_pt, allow_scripts, script_inputs, isolated)
     sources = the_plan.sources
     job_results: dict[int, Result] = {}
 

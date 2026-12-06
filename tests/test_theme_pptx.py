@@ -140,7 +140,7 @@ class ThemeAppliedTest(TempDirCase):
     @unittest.skipIf(MatplotlibAdapter().missing(), "matplotlib がない")
     def test_matplotlib(self):
         src = self.write("図.py", "import matplotlib.pyplot as plt\nplt.plot([1, 2, 3])\n")
-        render(src, formats=["svg"], theme=self.deck, allow_scripts=True)
+        render(src, formats=["svg"], theme=self.deck, allow_scripts=True, isolated=False)
         self.assertIn("#" + NAVY.lower(), (self.dir / "図.svg").read_text(encoding="utf-8").lower())
 
     @unittest.skipIf(MatplotlibAdapter().missing(), "matplotlib がない")
@@ -154,7 +154,7 @@ class ThemeAppliedTest(TempDirCase):
             "    json.dump([[l.get_color(), l.get_linestyle()] for l in lines], f)\n"
         )
         src = self.write("図.py", script)
-        result = render(src, formats=["svg"], theme=self.deck, allow_scripts=True)
+        result = render(src, formats=["svg"], theme=self.deck, allow_scripts=True, isolated=False)
         self.assertTrue(result.ok, result.errors)
         styles = json.loads((self.dir / "styles.json").read_text())
         self.assertEqual(styles[0][0].upper(), styles[6][0].upper())
@@ -281,7 +281,7 @@ class ScriptNotesTest(TempDirCase):
             "図.py",
             "import warnings\nimport matplotlib.pyplot as plt\nwarnings.warn('script side')\nplt.plot([1, 2])\nplt.title('\\U0001F600')\n",
         )
-        result = render(src, formats=["svg"], allow_scripts=True)
+        result = render(src, formats=["svg"], allow_scripts=True, isolated=False)
         messages = [d.message for d in result.warnings]
         self.assertTrue(any(m.startswith("スクリプトの注意") and "script side" in m for m in messages), messages)
         self.assertTrue(any(m.startswith("Glyph") for m in messages), messages)

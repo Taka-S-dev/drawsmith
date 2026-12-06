@@ -225,7 +225,7 @@ class ScriptImportTest(TempDirCase):
     def test_module_next_to_script(self):
         self.write("helper.py", "VALUES = [1, 3, 2]\n")
         src = self.write("図.py", "import matplotlib.pyplot as plt\nimport helper\nplt.plot(helper.VALUES)\n")
-        result = render(src, formats=["svg"], allow_scripts=True)
+        result = render(src, formats=["svg"], allow_scripts=True, isolated=False)
         self.assertTrue(result.ok, result.errors)
 
 
@@ -304,7 +304,7 @@ class ScriptFenceTest(TempDirCase):
     def run_script(self, body: str):
         src = self.inside / "図.py"
         src.write_text("import matplotlib.pyplot as plt\nplt.plot([1, 2])\n" + body, encoding="utf-8")
-        return render(src, formats=["svg"], allow_scripts=True)
+        return render(src, formats=["svg"], allow_scripts=True, isolated=False)
 
     def assert_refused(self, body: str, fragment: str):
         result = self.run_script(body)
@@ -413,7 +413,7 @@ class ScriptFenceTest(TempDirCase):
         colours.write_text(_json.dumps({"colors": {"accent1": "#123456"}}), encoding="utf-8")
         src = self.inside / "図.py"
         src.write_text("import matplotlib.pyplot as plt\nplt.plot([1, 2])\nopen('色.json', 'w').write('{}')\n", encoding="utf-8")
-        result = render(src, formats=["svg"], theme=str(colours), allow_scripts=True)
+        result = render(src, formats=["svg"], theme=str(colours), allow_scripts=True, isolated=False)
         self.assertFalse(result.ok)
         self.assertIn("このツールが読むファイル", result.errors[0].message)
         self.assertIn("123456", colours.read_text(encoding="utf-8"))
@@ -470,7 +470,7 @@ class ScriptFenceEscapeTest(TempDirCase):
     def run_script(self, body: str):
         src = self.inside / "図.py"
         src.write_text("import matplotlib.pyplot as plt\n" + body, encoding="utf-8")
-        return render(src, formats=["svg"], allow_scripts=True)
+        return render(src, formats=["svg"], allow_scripts=True, isolated=False)
 
     def test_code_run_during_savefig_is_fenced(self):
         # An artist's draw() runs while matplotlib saves, after the script has returned.
@@ -530,7 +530,7 @@ class ScriptReportTest(TempDirCase):
     def run_script(self, body: str, formats=("svg",)):
         src = self.inside / "図.py"
         src.write_text("import matplotlib.pyplot as plt\nplt.plot([1, 2])\n" + body, encoding="utf-8")
-        return render(src, formats=list(formats), allow_scripts=True)
+        return render(src, formats=list(formats), allow_scripts=True, isolated=False)
 
     def test_report_file_not_writable(self):
         # The script cannot reach the report: its path is not writable from inside the fence.
@@ -597,7 +597,7 @@ class NativeSpellingTest(TempDirCase):
     def run_script(self, body: str):
         src = self.inside / "図.py"
         src.write_text("import matplotlib.pyplot as plt\nplt.plot([1, 2])\n" + body, encoding="utf-8")
-        return render(src, formats=["svg"], allow_scripts=True)
+        return render(src, formats=["svg"], allow_scripts=True, isolated=False)
 
     @unittest.skipUnless(sys.platform == "win32", "Windows の名前の読み方")
     def test_stream_and_trailing_dot_spellings_refused(self):

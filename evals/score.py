@@ -70,11 +70,13 @@ def _render(sources: list[Path], fit: str | None = None) -> list[dict]:
     env = dict(os.environ, PYTHONPATH=os.pathsep.join(filter(None, [str(SRC), os.environ.get("PYTHONPATH")])))
     extra = ["--fit", fit] if fit else []
     # --force: the copy is thrown away, and its files are not the copy's to own.
-    # --allow-script: the agent's .py is what is being scored, and runs in the
-    # throwaway copy, as the agent itself would have run it.
+    # --allow-script: the agent's .py is what is being scored. --no-isolation:
+    # the scorer does not know which files the script reads (the agent named
+    # them with --input when it drew), so it runs the script on the throwaway
+    # copy, where everything next to it is the agent's own output.
     proc = subprocess.run(
         [sys.executable, "-m", "drawsmith", "render", *map(str, sources), "--format", "svg,png", *extra, "--force", "--json",
-         "--allow-script"],
+         "--allow-script", "--no-isolation"],
         capture_output=True,
         text=True,
         encoding="utf-8",

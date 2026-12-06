@@ -160,4 +160,112 @@ def _install_local_jar(source: Path, sha256: str | None, log) -> Path:
     return target
 
 
-SETUPS = {"mermaid": setup_mermaid, "plantuml": setup_plantuml}
+# The Python that runs matplotlib scripts in the box: python.org's embeddable
+# package, pinned by its SHA-256 (the value python.org publishes for this file).
+PYTHON_RUNTIME_ZIP = "python-3.13.17-embed-amd64.zip"
+PYTHON_RUNTIME_URL = f"https://www.python.org/ftp/python/3.13.17/{PYTHON_RUNTIME_ZIP}"
+PYTHON_RUNTIME_SHA256 = "9e35319bffedab8b36ad44d8f377cb4f1733bcec257a0b6d04d94f01486ddb38"
+
+
+def setup_python(log=print, zip_path: str | None = None, wheels: str | None = None) -> Path:
+    """Install the Python that runs matplotlib scripts in the box, and make the box.
+
+    The embeddable package is checked against the pinned hash, and numpy and
+    matplotlib are installed from wheels pinned by version and hash
+    (engines/python/requirements.txt) with this Python's pip, from the package
+    index or from a folder of wheels (`wheels`, no network). It is built next to
+    the old one and swapped in only once it imports and draws.
+    """
+    import platform
+    import sys
+    import zipfile
+
+    from . import isolation
+
+    if sys.platform != "win32":
+        raise SetupError("箱で使う Python は、いまは Windows だけ")
+    if platform.machine().lower() not in ("amd64", "x86_64"):
+        raise SetupError(f"この CPU（{platform.machine()}）向けの箱の Python はまだない（64 ビットの x86 だけ）")
+
+    target = isolation.runtime_dir()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    building = target.with_name(target.name + ".new")
+    old = target.with_name(target.name + ".old")
+    for leftover in (building, old):
+        if leftover.exists():
+            shutil.rmtree(leftover)
+
+    archive = target.parent / PYTHON_RUNTIME_ZIP
+    if zip_path:
+        source = Path(zip_path)
+        if not source.is_file():
+            raise SetupError(f"{source} がない")
+        shutil.copyfile(source, archive)
+    else:
+        log(f"{PYTHON_RUNTIME_ZIP} を落とす")
+        request = urllib.request.Request(PYTHON_RUNTIME_URL, headers={"User-Agent": "drawsmith-setup"})
+        with urllib.request.urlopen(request, timeout=300) as response, open(archive, "wb") as out:
+            while chunk := response.read(1 << 16):
+                out.write(chunk)
+    digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+    if digest != PYTHON_RUNTIME_SHA256:
+        archive.unlink(missing_ok=True)
+        raise SetupError(f"Python の配布物のハッシュが、固定した値と合わない（{digest}）。入れなかった")
+
+    try:
+        with zipfile.ZipFile(archive) as z:
+            z.extractall(building)
+        archive.unlink(missing_ok=True)
+        # The embeddable Python finds its paths in this file only: its library and our packages.
+        site_packages = building / "Lib" / "site-packages"
+        site_packages.mkdir(parents=True)
+        (building / "python313._pth").write_text("python313.zip\n.\nLib\\site-packages\n", encoding="utf-8")
+
+        log("numpy と matplotlib を、固定した版とハッシュのとおりに入れる")
+        command = [
+            sys.executable, "-m", "pip", "install", "--target", str(site_packages), "--no-deps", "--require-hashes",
+            "--only-binary=:all:", "--platform", "win_amd64", "--python-version", "3.13", "--implementation", "cp",
+            "--abi", "cp313", "--abi", "abi3", "--abi", "none", "--no-compile", "--disable-pip-version-check",
+            "-r", str(isolation.REQUIREMENTS),
+        ]
+        if wheels:
+            command += ["--no-index", "--find-links", str(Path(wheels).resolve())]
+        done = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        if done.returncode != 0:
+            tail = "\n".join(done.stderr.strip().splitlines()[-8:])
+            raise SetupError(f"パッケージを入れられなかった（pip の終了コード {done.returncode}）:\n{tail}")
+
+        # Check it runs, and build matplotlib's font list once, here, so a drawing
+        # in the box does not rebuild it every time (it gets a copy).
+        python = building / "python.exe"
+        cache = building / "mplcache"
+        check = subprocess.run(
+            [str(python), "-I", "-B", "-c", "import numpy, matplotlib, matplotlib.font_manager; print(numpy.__version__, matplotlib.__version__)"],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", env={**os.environ, "MPLCONFIGDIR": str(cache)},
+        )
+        if check.returncode != 0:
+            raise SetupError(f"入れた Python で matplotlib を読み込めない: {check.stderr.strip()[-300:]}")
+    except BaseException:
+        shutil.rmtree(building, ignore_errors=True)
+        archive.unlink(missing_ok=True)
+        raise
+
+    if target.exists():
+        target.rename(old)
+    building.rename(target)
+    shutil.rmtree(old, ignore_errors=True)
+
+    report = isolation.prepare(log)
+    if "error" in report:
+        raise SetupError(f"箱を用意できなかった: {report['error']}")
+    (target / isolation.MARKER).write_text(
+        json.dumps({"python": isolation.RUNTIME_VERSION, "requirements": isolation.requirements_digest(), "boxes": report["boxes"]}),
+        encoding="utf-8",
+    )
+    versions = check.stdout.strip().split()
+    log(f"箱で使う Python {isolation.RUNTIME_VERSION}（numpy {versions[0]}、matplotlib {versions[1]}）を入れた: {target}")
+    log(".py の図は、回ごとに新しく作る箱の中で描く（終わったら消す）")
+    return target
+
+
+SETUPS = {"mermaid": setup_mermaid, "plantuml": setup_plantuml, "python": setup_python}

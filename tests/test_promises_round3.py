@@ -240,7 +240,7 @@ class DataReadByAScriptTest(TempDirCase):
     def test_changed_data_makes_the_figure_stale(self):
         self.write("data.txt", "1")
         src = self.write("plot.py", 'from pathlib import Path\nimport matplotlib.pyplot as plt\nv = float(Path("data.txt").read_text())\nplt.plot([v, v + 1])\n')
-        self.assertTrue(render(src, formats=["svg"], allow_scripts=True).ok)
+        self.assertTrue(render(src, formats=["svg"], allow_scripts=True, isolated=False).ok)
         self.assertTrue(verify(src)["ok"])
         self.write("data.txt", "100")
         report = verify(src)

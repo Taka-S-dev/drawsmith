@@ -111,7 +111,7 @@ class OneOwnerTest(TempDirCase):
     def test_numbered_figures_and_another_source(self):
         script = self.write("batch.py", "import matplotlib.pyplot as plt\nplt.figure(); plt.plot([1, 2])\nplt.figure(); plt.plot([2, 1])\n")
         shapes = self.write("batch-1.shapes.json", box("SHAPES"))
-        results = render_many([script, shapes], formats=["svg"], allow_scripts=True)
+        results = render_many([script, shapes], formats=["svg"], allow_scripts=True, isolated=False)
         self.assertTrue(results[0].ok, results[0].errors)
         self.assertEqual(results[1].errors[0].code, "OUTPUT_COLLISION")
         self.assertNotIn("SHAPES", (self.dir / "batch-1.svg").read_text(encoding="utf-8"))

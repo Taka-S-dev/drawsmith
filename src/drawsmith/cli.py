@@ -49,6 +49,14 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help=".py（matplotlib のスクリプト）を描く。Python のコードとして動かすので、自分で書いたか中身を読んだものだけに付ける",
     )
+    p_render.add_argument(
+        "--input", action="append", default=[], type=Path, metavar="FILE",
+        help=".py が読むファイル（何度でも）。箱の中で、スクリプトの隣に写して渡す。渡していないファイルは読めない",
+    )
+    p_render.add_argument(
+        "--no-isolation", action="store_true",
+        help=".py を箱なしで動かす（箱が使えない OS や、setup python の前）。スクリプトは中の見張りだけで動く",
+    )
     p_render.add_argument("--strict", action="store_true", help="注意（重なり、小さすぎる文字など）が残っていても失敗として終える")
     p_render.add_argument(
         "--force",
@@ -66,6 +74,8 @@ def main(argv: list[str] | None = None) -> int:
     p_plan.add_argument("--theme", metavar="THEME")
     p_plan.add_argument("--force", action="store_true")
     p_plan.add_argument("--allow-script", action="store_true")
+    p_plan.add_argument("--input", action="append", default=[], type=Path, metavar="FILE")
+    p_plan.add_argument("--no-isolation", action="store_true")
     p_plan.add_argument("--json", action="store_true", help="結果を JSON で出す")
 
     p_verify = sub.add_parser("verify", help="描いた図が、いまの図の文字のもので、書き換えられておらず、開けて、データが合うかを調べる")
@@ -95,10 +105,12 @@ def main(argv: list[str] | None = None) -> int:
     p_doctor.add_argument("--json", action="store_true", help="結果を JSON で出す")
 
     p_setup = sub.add_parser("setup", help="エンジンを入れる（mermaid、plantuml）")
-    p_setup.add_argument("engines", nargs="+", choices=["mermaid", "plantuml", "all"])
+    p_setup.add_argument("engines", nargs="+", choices=["mermaid", "plantuml", "python", "all"])
     p_setup.add_argument("--mermaid-package", help="npm install に渡すもの（版の指定や手元の .tgz。依存はレジストリから取る）。既定はレジストリの mermaid-cli 12")
     p_setup.add_argument("--plantuml-jar", help="手元の PlantUML の jar を入れる（ネットにつながない）")
     p_setup.add_argument("--plantuml-sha256", help="--plantuml-jar のハッシュ（確かめる）")
+    p_setup.add_argument("--python-zip", help="箱で使う Python の配布物（python.org の埋め込み用の zip）を手元から入れる（ハッシュは固定した値で確かめる）")
+    p_setup.add_argument("--python-wheels", help="numpy・matplotlib の wheel を置いたフォルダ。ネットにつながずに入れる（ハッシュは固定した値で確かめる）")
 
     args = parser.parse_args(argv)
     commands = {
@@ -128,6 +140,8 @@ def _render(args: argparse.Namespace) -> int:
         force=args.force,
         min_pt=args.min_pt,
         allow_scripts=args.allow_script,
+        script_inputs=args.input,
+        isolated=not args.no_isolation,
     )
     ok = all(r.ok for r in results)
     if args.strict and any(r.warnings for r in results):
@@ -191,7 +205,7 @@ def _plan(args: argparse.Namespace) -> int:
     formats = [f.strip().lower() for f in args.format.split(",") if f.strip()]
     the_plan = plan(
         args.files, formats=formats, out_dir=args.out, theme=args.theme or default_theme(), force=args.force,
-        allow_scripts=args.allow_script,
+        allow_scripts=args.allow_script, script_inputs=args.input, isolated=not args.no_isolation,
     )
     data = the_plan.to_dict()
     if args.json:
@@ -257,7 +271,7 @@ def _capabilities(args: argparse.Namespace) -> int:
         print(json.dumps(data, ensure_ascii=False, indent=2))
         return 0
     for name, engine in data["engines"].items():
-        note = "  （コードを動かす。--allow-script が要る）" if engine.get("runs_code") else ""
+        note = "  （コードを動かす。--allow-script が要り、箱の中で動かす）" if engine.get("runs_code") else ""
         print(f"{name:<11} {' '.join(engine['extensions']):<24} {', '.join(engine['formats'])}{note}")
     print("\nグラフの項目（yes: そのまま / otherwise: 別の形で示す / no: 使えない）")
     for option, by_format in data["chart"]["options"].items():
@@ -378,10 +392,13 @@ def _setup(args: argparse.Namespace) -> int:
     from .install import SETUPS, SetupError
 
     names = list(SETUPS) if "all" in args.engines else list(dict.fromkeys(args.engines))
+    if "all" in args.engines and sys.platform != "win32":
+        names.remove("python")  # the box is Windows only for now
     status = 0
     options = {
         "mermaid": {"package": args.mermaid_package},
         "plantuml": {"jar": args.plantuml_jar, "sha256": args.plantuml_sha256},
+        "python": {"zip_path": args.python_zip, "wheels": args.python_wheels},
     }
     for name in names:
         try:

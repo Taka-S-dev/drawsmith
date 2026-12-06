@@ -22,4 +22,4 @@ drawsmith = "drawsmith.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-drawsmith = ["adapters/*.mjs", "engines/mermaid/*.json", "patterns/examples/*.json"]
+drawsmith = ["adapters/*.mjs", "engines/mermaid/*.json", "engines/python/*.txt", "patterns/examples/*.json"]
