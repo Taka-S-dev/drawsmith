@@ -351,6 +351,21 @@ class LanesLayoutTest(unittest.TestCase):
 
 
 @unittest.skipIf(not HAVE_PPTX, "python-pptx がない")
+class LayersLayoutTest(unittest.TestCase):
+    def test_long_names_stay_whole_and_inside_their_band(self):
+        # A name wrapped to three lines spilled into the next band; a katakana word
+        # longer than the name column was broken inside (パブリックサ / ブネット).
+        d = drawn({"pattern": "layers", "layers": [
+            {"label": "利用者", "items": ["ブラウザ"]},
+            {"label": "パブリックサブネット", "items": ["CDN", "ロードバランサー"]},
+            {"label": "プライベートサブネット（アプリ）", "items": ["アプリ 1", "アプリ 2", "アプリ 3", "ワーカー"]},
+            {"label": "プライベートサブネット（データ）", "items": ["キャッシュ", "DB 主", "DB 複製", "キュー"]}]})
+        self.assertEqual([str(w) for w in d.warnings], [])
+        names = [t["text"] for t in d.layout["texts"] if "サブネット" in t["text"]]
+        self.assertEqual(len(names), 3)
+        self.assertTrue(all(n.splitlines()[0].endswith("サブネット") for n in names), names)
+
+
 class SequencePowerPointTest(TempDirCase):
     def test_one_group_theme_colours_and_text_at_size(self):
         src = self.write("注文の流れ.shapes.json", json.dumps(BANDS, ensure_ascii=False))
