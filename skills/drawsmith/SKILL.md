@@ -283,7 +283,7 @@ drawsmith patterns --gallery 見本  # 全部の見本を描いて一覧のペ�
   注意には、試し描きで確かめた直し方が出る（収まる `font_size` と、2 枚に分けるなら最初の何個までが 1 枚に収まるか）。その数のとおりに直す
 - **種類で形と色が決まる**（`kind`。`lanes` の手順と `layers` の部品に書ける）：`data`（もの・データ：四角）、`process`（処理：角丸、強調色）、`product`（作られたもの：付箋）、
   `store`（DB）、`actor`（人・システム）、`start`・`end`、`success`・`danger`・`warning`（結果：意味の色）
-- **番号**：`"numbered": true` で手順に ①②③ が付く（`sequence`・`flow`・`steps`・`cycle`・`states`）。
+- **番号**：`"numbered": true` で手順に ①②③ が付く（`sequence`・`flow`・`steps`・`cycle`・`states`）。図を 2 枚に分けたら、2 枚目は `"number_from": 6` のように続きの番号から始める。
   図の横にコードや本文を置くときは、同じ番号をコードの行末（`# ③`）や本文に書いて、目で行き来できるようにする。
   図は左、コードと要点は右に置き、図とコードの番号の数をそろえる
 - **強調**：`"highlight": true` は 1 つか 2 つだけ（全部を強調すると何も目立たない）。塗りつぶしの色は強調だけに使われ、

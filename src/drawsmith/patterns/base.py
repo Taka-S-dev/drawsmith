@@ -36,7 +36,16 @@ MIN_PT, MAX_PT = 8.0, 48.0
 CIRCLED = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳"
 
 
+# The number the first step gets ("number_from"): a figure split in two goes on
+# numbering where the first part stopped. Set while a pattern is laid out.
+import contextvars
+
+NUMBER_FROM: contextvars.ContextVar = contextvars.ContextVar("drawsmith_number_from", default=1)
+
+
 def circled(n: int) -> str:
+    """The n-th step's number as drawn: ①②③, counted on from number_from."""
+    n += NUMBER_FROM.get() - 1
     return CIRCLED[n - 1] if 1 <= n <= len(CIRCLED) else f"({n})"
 
 

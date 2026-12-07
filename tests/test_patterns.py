@@ -351,6 +351,26 @@ class LanesLayoutTest(unittest.TestCase):
 
 
 @unittest.skipIf(not HAVE_PPTX, "python-pptx がない")
+class NumberFromTest(unittest.TestCase):
+    """A figure split in two goes on numbering where the first part stopped."""
+
+    def test_the_second_part_starts_where_asked(self):
+        d = drawn({"pattern": "steps", "numbered": True, "number_from": 6, "steps": [{"text": "審査"}, {"text": "承認"}]})
+        self.assertEqual([b["box"].text for b in d.layout["boxes"]], ["⑥ 審査", "⑦ 承認"])
+
+    def test_it_must_be_a_step_number(self):
+        with self.assertRaises(ShapesError) as caught:
+            drawn({"pattern": "steps", "numbered": True, "number_from": 0, "steps": [{"text": "審査"}, {"text": "承認"}]})
+        self.assertEqual(caught.exception.diagnostics[0].code, "BAD_VALUE")
+
+    def test_the_split_advice_says_where_the_next_part_starts(self):
+        steps = [{"text": f"手順 {i} を行う"} for i in range(1, 10)]
+        d = drawn({"pattern": "flow", "numbered": True, "size": [25, 14], "steps": steps})
+        [warning] = [w for w in d.warnings if w.code == "PATTERN_OVERFLOW"]
+        first = int(re.search(r"steps の最初の (\d+) 個まで", warning.message).group(1))
+        self.assertIn(f'"number_from": {first + 1} で番号を続ける', warning.message)
+
+
 class UnknownKeyTest(unittest.TestCase):
     def test_a_close_guess_comes_with_every_name_there_is(self):
         # kind looks close to id, which means something else: the names allowed are listed too.

@@ -14,7 +14,7 @@ from ..core import Diagnostic
 from .base import DEFAULT_PT, MAX_PT, READ_PT, MIN_PT, PX_PER_PT, Figure, PatternError, Source, Tokens, did_you_mean
 
 PX_PER_CM = 96 / 2.54
-COMMON_KEYS = {"pattern", "font_size", "size", "alt"}
+COMMON_KEYS = {"pattern", "font_size", "size", "alt", "number_from"}
 # The list a pattern lays out one after another: when the figure does not fit its
 # size, the first so many of these that do fit are where to split it in two.
 # (A cycle, a hub, a tree, a matrix, side-by-side columns and lanes are one whole.)
@@ -65,11 +65,21 @@ def expand(data: dict, text: str, file: str, mode: str = "present") -> tuple[dic
     for key in sorted(set(data) - known):
         src.error(src.line_of(key), f"{name} に知らない項目「{key}」{did_you_mean(key, known)}", "UNKNOWN_KEY")
 
+    first = data.get("number_from", 1)
+    if isinstance(first, bool) or not isinstance(first, int) or not 1 <= first <= 50:
+        src.error(src.line_of("number_from"), f"number_from は最初の手順の番号（1 から 50 の整数。2 枚目の図を ⑥ から始めるなら 6。いまは {first!r}）", "BAD_VALUE")
+        first = 1
     tokens = Tokens(float(pt))
     figure = Figure(tokens)
     margin = tokens.em(0.5)
     area = (size[0] * PX_PER_CM - 2 * margin, size[1] * PX_PER_CM - 2 * margin) if size else None
-    module.layout(src, data, figure, area)
+    from .base import NUMBER_FROM
+
+    token = NUMBER_FROM.set(first)
+    try:
+        module.layout(src, data, figure, area)
+    finally:
+        NUMBER_FROM.reset(token)
     src.raise_errors()
 
     # What was drawn, measured: patterns lay out around their own origin
@@ -130,7 +140,7 @@ def _ways_to_fit(module, name: str, data: dict, text: str, file: str, pt: float,
         ways.append(f"font_size を {smaller} にすれば収まる")
     split = _first_that_fit(module, name, data, text, file, pt, size)
     if split is not None:
-        ways.append(f"分けるなら、{split[0]} の最初の {split[1]} 個までがこの大きさの 1 枚に収まる")
+        ways.append(f"分けるなら、{split[0]} の最初の {split[1]} 個までがこの大きさの 1 枚に収まる" + _numbering_note(data, split[1]))
     ways.append("size を大きくする" if ways else "font_size を小さくするか、size を大きくするか、図を分ける")
     return "。".join(ways[:-1] + [("または " if len(ways) > 1 else "") + ways[-1]])
 
@@ -146,6 +156,13 @@ def _first_that_fit(module, name: str, data: dict, text: str, file: str, pt: flo
     # Two or more to a figure: one step a slide is not a way to split.
     first = next((n for n in range(len(entries) - 1, 1, -1) if _fits(module, cut(data, n), text, file, pt, size)), None)
     return (key, first) if first is not None else None
+
+
+def _numbering_note(data: dict, first: int) -> str:
+    """For a numbered figure split in two: how the second part goes on numbering."""
+    if not data.get("numbered"):
+        return ""
+    return f"（続きの図は \"number_from\": {data.get('number_from', 1) + first} で番号を続ける）"
 
 
 def split_point(data: dict, text: str, file: str, pt: float, size_cm: tuple[float, float]) -> tuple[str, int] | None:
