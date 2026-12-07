@@ -4,7 +4,7 @@ from helpers import TempDirCase
 
 from drawsmith import render
 from drawsmith.adapters.graphviz import GraphvizAdapter
-from drawsmith.fit import DESTINATIONS, measure
+from drawsmith.fit import DESTINATIONS, judge, measure
 
 SLIDE = DESTINATIONS["slide"]
 PAGE = DESTINATIONS["page"]
@@ -80,6 +80,27 @@ class MeasureTest(unittest.TestCase):
     def test_uneven_scale_takes_the_smaller(self):
         drawing = svg('width="566.93" height="100"', '<g transform="scale(1 0.25)"><text font-size="16">a</text></g>')
         self.assertAlmostEqual(measure(drawing, PAGE).body_pt, 3.0, places=1)
+
+
+class VerdictTest(unittest.TestCase):
+    """The verdict compares the size as the message shows it: a drawing shown as
+    18.0 pt does not fail an 18 pt floor, and an SVG and a deck of the same size agree."""
+
+    def test_a_size_shown_as_the_floor_passes(self):
+        entry = {"kind": "svg", "body_pt": 17.96, "limited_by": "height", "reason": ""}
+        judged = judge(entry, "slide", 18, None)
+        self.assertEqual((judged["status"], judged["body_pt"]), ("pass", 18.0))
+        self.assertNotIn("小さく", judged["message"])
+
+    def test_a_size_shown_below_the_floor_fails(self):
+        entry = {"kind": "svg", "body_pt": 17.94, "limited_by": "height", "reason": ""}
+        judged = judge(entry, "slide", 18, None)
+        self.assertEqual((judged["status"], judged["body_pt"]), ("fail", 17.9))
+
+    def test_an_svg_and_a_deck_of_the_same_size_agree(self):
+        svg_entry = {"kind": "svg", "body_pt": 17.96, "limited_by": "height", "reason": ""}
+        deck_entry = {"kind": "pptx", "body_pt": 18.0, "reason": ""}
+        self.assertEqual(judge(svg_entry, "slide", 18, None)["status"], judge(deck_entry, "slide", 18, None)["status"])
 
 
 @unittest.skipIf(GraphvizAdapter().missing(), "Graphviz がない")

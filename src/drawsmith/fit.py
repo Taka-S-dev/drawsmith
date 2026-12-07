@@ -50,6 +50,12 @@ def floor_pt(destination: str, mode: str = "present") -> float:
     """The smallest body text that passes at a destination, for a mode."""
     return READ_MIN_PT[destination] if mode == "read" else DESTINATIONS[destination].min_pt
 
+def shown_pt(pt: float) -> float:
+    """A text size as the messages show it (one decimal). The verdict compares this,
+    so a size shown as 18.0 pt never fails an 18 pt floor."""
+    return round(pt, 1)
+
+
 _SVG_TAG = re.compile(rb"<svg\b[^>]*>", re.S)
 _ATTR = r'\b{}\s*=\s*"([^"]*)"'
 _LENGTH = re.compile(r"^\s*([\d.]+)\s*(px|pt|cm|mm|in|%)?\s*$")
@@ -74,7 +80,7 @@ class Fit:
     def status(self) -> str:
         if self.body_pt is None:
             return "unknown"
-        return "pass" if self.body_pt >= self.destination.min_pt else "fail"
+        return "pass" if shown_pt(self.body_pt) >= self.destination.min_pt else "fail"
 
     @property
     def ok(self) -> bool:
@@ -83,7 +89,7 @@ class Fit:
     def to_dict(self) -> dict:
         return {
             "destination": self.destination.name,
-            "body_pt": None if self.body_pt is None else round(self.body_pt, 1),
+            "body_pt": None if self.body_pt is None else shown_pt(self.body_pt),
             "min_pt": self.destination.min_pt,
             "status": self.status,
             "ok": self.ok,
@@ -356,7 +362,7 @@ class DeckFit:
     def status(self) -> str:
         if self.body_pt is None:
             return "unknown"
-        return "pass" if self.body_pt >= self.destination.min_pt else "fail"
+        return "pass" if shown_pt(self.body_pt) >= self.destination.min_pt else "fail"
 
     @property
     def ok(self) -> bool:
@@ -365,7 +371,7 @@ class DeckFit:
     def to_dict(self) -> dict:
         return {
             "destination": self.destination.name,
-            "body_pt": None if self.body_pt is None else round(self.body_pt, 1),
+            "body_pt": None if self.body_pt is None else shown_pt(self.body_pt),
             "min_pt": self.destination.min_pt,
             "status": self.status,
             "ok": self.ok,
