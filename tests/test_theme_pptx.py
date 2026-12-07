@@ -223,13 +223,13 @@ class PptxTest(TempDirCase):
 
     @unittest.skipIf(GraphvizAdapter().missing(), "Graphviz がない")
     def test_mixed_batch_with_pptx(self):
-        # The engines that cannot make pptx still make their SVG and PNG, and say what they left out.
+        # An engine that draws pictures gives a slide holding its picture; shapes give shapes.
         dot = self.write("図.dot", "digraph { a }")
         shapes = self.write("構成.shapes.json", json.dumps(FIGURE, ensure_ascii=False))
         dot_result, shapes_result = render_many([dot, shapes], formats=["svg", "png", "pptx"])
         self.assertTrue(dot_result.ok, dot_result.errors)
-        self.assertTrue((self.dir / "図.svg").is_file() and (self.dir / "図.png").is_file())
-        self.assertIn("pptx を出せないので", dot_result.notes[0].message)
+        self.assertTrue(all((self.dir / f"図.{kind}").is_file() for kind in ("svg", "png", "pptx")))
+        self.assertEqual([n.code for n in dot_result.notes], [])
         self.assertTrue(shapes_result.ok, shapes_result.errors)
         self.assertTrue((self.dir / "構成.pptx").is_file())
 

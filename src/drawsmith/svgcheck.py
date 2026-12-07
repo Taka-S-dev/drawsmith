@@ -80,6 +80,32 @@ def _problems(svg: bytes, engine: str) -> list[tuple[str, str]]:
     return seen
 
 
+def describe(svg: bytes, engine: str) -> str:
+    """The figure in words, for its alt text: its text in the order it is drawn,
+    once each (as the shapes engine describes its own figures)."""
+    if b"<!ENTITY" in svg:
+        return "図"
+    try:
+        root = ET.fromstring(svg)
+    except ET.ParseError:
+        return "図"
+    words: list[str] = []
+    for node in root.iter():
+        if node.tag.replace(_NS, "") == "text":
+            word = " ".join("".join(node.itertext()).split())
+            if word and word not in words:
+                words.append(word)
+    shown: list[str] = []
+    for word in words:
+        if len("、".join(shown + [word])) > 250:
+            break
+        shown.append(word)
+    rest = len(words) - len(shown)
+    if not shown:
+        return "図"
+    return "図：" + "、".join(shown) + (f"、ほか {rest} 個" if rest else "")
+
+
 # ---------------------------------------------------------------- reading
 
 

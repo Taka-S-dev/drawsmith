@@ -60,7 +60,9 @@ Mermaid などの図は絵として貼られ、資料の色と合わず、スラ
    ```
    - 複数の図はまとめて 1 回で渡す（Mermaid はブラウザの起動が 1 回で済む）
    - 図の文字が変わっていなければ描き直さない（`cached: true`）。描き直させたいときは `--no-cache`
-   - SVG・PNG のほかに出せる形式：図形の図は `drawio`・`pptx`、グラフは `pptx`・`xlsx`。ほかの書き方の図とまとめて頼んでも、ほかの図は出せる形式だけを出し、出さなかった形式を注意で知らせる
+   - SVG・PNG のほかに出せる形式：図形の図は `drawio`・`pptx`、グラフは `pptx`・`xlsx`。
+     Mermaid・PlantUML・Graphviz・matplotlib の図も `pptx` を出せる（図を絵として 1 枚のスライドに置く。PowerPoint は SVG で描くので拡大してもぼやけず、
+     SVG を描けないアプリは中の PNG を出す。代替テキスト付き、`--theme 資料.pptx` ならその資料の本文の場所に収める）。ほかの書き方の図とまとめて頼んでも、ほかの図は出せる形式だけを出し、出さなかった形式を注意で知らせる
    - 資料に貼る図は `--theme 資料.pptx`（その資料のテーマの色とフォントで描く。`.potx` も可）。白黒で印刷する図は `--theme mono`
    - `drawsmith` が見つからないときは `python -m drawsmith` で動かす
    - `--json` の出力は UTF-8。Windows で Python に渡して読むときは `python -X utf8` で受ける（付けないと、受け取る側がコンソールの文字コードで読み、日本語が化ける）
@@ -150,7 +152,7 @@ drawsmith render 説明.md
 - **数値のグラフを資料に貼る**：グラフの JSON で描き、PowerPoint なら `--format svg,png,pptx`、Excel なら `xlsx` も出す。
   どちらも本物のグラフなので、貼った先で数や色を直せる（PowerPoint のグラフは色を指定しないので、貼った資料のテーマの色になる）。Word には SVG を貼る
 - **渡すのは SVG。** PowerPoint・Word・Excel（Microsoft 365、Office 2019 以降）は SVG をそのまま貼れ、拡大してもぼやけず、図の文字は文字のまま入る。
-  古い Office には PNG を渡す
+  古い Office には PNG を渡す。python-pptx で資料を組み立てるなら、`--format pptx` のスライドから図を写す（python-pptx は SVG を貼れない）
 - **Office で直したら、その Office のファイルが正本。** 図の文字から描き直すと手直しは消えるので、drawsmith は人が直したファイルを上書きしない（`OUTPUT_EDITED`）。
   渡すときに「Office で直したあとは、図の文字から描き直さない」と伝える
 - **代替テキスト**：図形・パターン・グラフの図には、読み上げと Office の代替テキストになる説明が自動で入る（SVG の `<title>`、PowerPoint の図とグラフ、Excel のグラフ）。

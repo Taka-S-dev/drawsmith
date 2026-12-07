@@ -61,11 +61,14 @@ NOTES = {
 
 def describe() -> dict:
     from .adapters import ADAPTERS
+    from .core import PICTURE_SLIDE_ENGINES
 
     return {
         "engines": {
             a.name: {
-                "extensions": list(a.extensions), "formats": list(a.formats), "several_figures": a.numbered, "cached": a.cacheable,
+                # pptx for the engines that draw pictures: a slide holding the picture (SVG, with its PNG).
+                "extensions": list(a.extensions), "formats": list(a.formats) + (["pptx"] if a.name in PICTURE_SLIDE_ENGINES else []),
+                "several_figures": a.numbered, "cached": a.cacheable,
                 # A script is code: drawn only with --allow-script (allow_scripts=True).
                 "runs_code": a.name == "matplotlib",
             }

@@ -57,6 +57,7 @@ drawsmith render 流れ.dot --fit slide --mode read  # 読む用（画面で拡�
 drawsmith render 流れ.dot --png-scale 2      # PNG を 2 倍の大きさで描く（1〜4。SVG を貼れない先で、拡大して読むとき）
 drawsmith render 流れ.mmd --strict           # 注意（文字の重なり、小さすぎる文字など）が残れば失敗にする
 drawsmith render 構成.shapes.json --format svg,png,pptx   # PowerPoint で直せる図形のスライドも出す
+drawsmith render 流れ.mmd --format svg,pptx  # Mermaid などの図は、絵（SVG、PNG つき）を置いたスライドとして出す
 drawsmith render 売上.chart.json --format svg,png,pptx,xlsx   # PowerPoint・Excel のグラフそのものも出す
 drawsmith show 流れ.svg 計測.svg             # 一覧のページにまとめて開く
 drawsmith plan 流れ.mmd 説明.md              # 描かずに、読むもの・書くもの・書けない理由を出す

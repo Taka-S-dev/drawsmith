@@ -298,7 +298,8 @@ class PowerPointChartTest(TempDirCase):
         self.assertTrue(all(r.ok for r in results), [r.errors for r in results])
         self.assertTrue((self.dir / "売上.pptx").is_file())
         self.assertTrue((self.dir / "流れ.svg").is_file())
-        self.assertIn("pptx, xlsx を出せない", results[1].notes[0].message)
+        self.assertIn("xlsx を出せない", results[1].notes[0].message)  # pptx: a slide holding its picture
+        self.assertTrue((self.dir / "流れ.pptx").is_file())
 
 
 @unittest.skipIf(ChartAdapter().missing() or not HAVE_OPENPYXL, "matplotlib か openpyxl がない")

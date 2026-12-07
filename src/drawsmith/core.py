@@ -347,12 +347,14 @@ def plan(
                 for why in unusable:
                     job.errors.append(Diagnostic(str(src), None, why, "INPUT_UNUSABLE"))
                 return job
-        made = tuple(f for f in formats if f in adapter.formats)
+        # An engine that draws pictures only gives a slide holding its picture (picture_pptx.py).
+        offered = adapter.formats + (("pptx",) if adapter.name in PICTURE_SLIDE_ENGINES else ())
+        made = tuple(f for f in formats if f in offered)
         if not made:
-            message = f"{adapter.name} は {', '.join(formats)} を出せない（出せるのは {', '.join(adapter.formats)}）"
+            message = f"{adapter.name} は {', '.join(formats)} を出せない（出せるのは {', '.join(offered)}）"
             job.errors.append(Diagnostic(str(src), None, message, "FORMAT_UNSUPPORTED"))
             return job
-        left = [f for f in formats if f not in adapter.formats]
+        left = [f for f in formats if f not in offered]
         if left:
             # One format only some engines make must not cost the others their files.
             message = f"{adapter.name} は {', '.join(left)} を出せないので、出さなかった（{'・'.join(made)} は出した）"
@@ -360,6 +362,9 @@ def plan(
         # The SVG is always made, even for a PNG alone: the guard and the size
         # measurements look at it. An SVG nobody asked for is removed after.
         internal = made if "svg" in made or "svg" not in adapter.formats else ("svg", *made)
+        if "pptx" in made and adapter.name in PICTURE_SLIDE_ENGINES:
+            # The slide is made from the SVG and the PNG (its stand-in), drawn whatever was asked.
+            internal = ("svg", "png") + tuple(f for f in internal if f not in ("svg", "png", "pptx"))
         given = (str(Path(theme).resolve()),) if palette is not None else ()
         job.options = Options(
             formats=internal, timeout=timeout, theme=theme_name, fonts=fonts, palette=palette, inputs=given,
@@ -1114,10 +1119,17 @@ def _finish(result: Result, job: Job, staging: Path, staged_base: Path, outcome,
     engine_notes = [d for d in warnings if d.code in _NOTE_CODES]
     warnings = [d for d in warnings if d.code not in _NOTE_CODES] + _engine_layout_problems(job, outputs)
     measured = _measure_all(outputs)
-    if "svg" not in job.formats:
-        for path in [p for p in outputs if p.suffix.lower() == ".svg"]:
-            path.unlink(missing_ok=True)
-        outputs = [p for p in outputs if p.suffix.lower() != ".svg"]
+    if "pptx" in job.formats and job.adapter.name in PICTURE_SLIDE_ENGINES:
+        slides, problems = _picture_slides(job, outputs)
+        if problems:
+            result.errors.extend(problems)
+            return False
+        outputs += slides
+    for kind in ("svg", "png"):
+        if kind not in job.formats:
+            for path in [p for p in outputs if p.suffix.lower() == "." + kind]:
+                path.unlink(missing_ok=True)
+            outputs = [p for p in outputs if p.suffix.lower() != "." + kind]
     report = {
         "warnings": [_plain(d) for d in warnings],
         "notes": [_plain(d) for d in engine_notes],
@@ -1179,6 +1191,31 @@ def _depends(src: Path, read: list) -> dict[str, str]:
 
 # Engine messages that are facts, not problems with the figure.
 _NOTE_CODES = {"SHOWN_OTHERWISE", "VALUES_ROUNDED", "PERCENT_AS_FRACTION", "LABELS_SKIPPED"}
+
+
+PICTURE_SLIDE_ENGINES = ("mermaid", "plantuml", "graphviz", "matplotlib")
+
+
+def _picture_slides(job: Job, outputs: list[Path]) -> tuple[list[Path], list[Diagnostic]]:
+    """A slide (.pptx) for each SVG drawn, holding it as a picture with its PNG."""
+    from .picture_pptx import PictureError, write
+    from .svgcheck import describe
+
+    slides: list[Path] = []
+    template = job.options.palette.source if job.options and job.options.palette is not None else None
+    if template and not template.lower().endswith((".pptx", ".potx", ".pptm")):
+        template = None
+    for svg in [p for p in outputs if p.suffix.lower() == ".svg"]:
+        png = svg.with_suffix(".png")
+        if not png.is_file():
+            continue
+        slide = svg.with_suffix(".pptx")
+        try:
+            write(svg, png, slide, svg.stem, template, describe(svg.read_bytes(), job.adapter.name))
+        except (PictureError, OSError) as e:
+            return [], [Diagnostic(str(job.src), None, f"PowerPoint の形式で出せなかった（{e}）", "FORMAT_FAILED")]
+        slides.append(slide)
+    return slides, []
 
 
 def _engine_layout_problems(job: Job, outputs: list[Path]) -> list[Diagnostic]:
