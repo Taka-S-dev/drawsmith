@@ -351,6 +351,16 @@ class LanesLayoutTest(unittest.TestCase):
 
 
 @unittest.skipIf(not HAVE_PPTX, "python-pptx がない")
+class UnknownKeyTest(unittest.TestCase):
+    def test_a_close_guess_comes_with_every_name_there_is(self):
+        # kind looks close to id, which means something else: the names allowed are listed too.
+        with self.assertRaises(ShapesError) as caught:
+            drawn({"pattern": "flow", "steps": [{"text": "a", "kind": "success"}, {"text": "b"}]})
+        [error] = caught.exception.diagnostics
+        self.assertEqual(error.code, "UNKNOWN_KEY")
+        self.assertIn("使えるのは end, highlight, id, next, no, style, text, yes", error.message)
+
+
 class LayersLayoutTest(unittest.TestCase):
     def test_long_names_stay_whole_and_inside_their_band(self):
         # A name wrapped to three lines spilled into the next band; a katakana word

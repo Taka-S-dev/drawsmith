@@ -419,7 +419,10 @@ def did_you_mean(key: str, known) -> str:
     import difflib
 
     close = difflib.get_close_matches(key, sorted(known), n=1, cutoff=0.6)
-    return f"（「{close[0]}」のことなら直す）" if close else f"（使えるのは {', '.join(sorted(known))}）"
+    allowed = f"使えるのは {', '.join(sorted(known))}"
+    # A short name can look close to another that means something else (kind and id):
+    # the names there are come with the guess, so the right one is in the message either way.
+    return f"（「{close[0]}」のことなら直す。{allowed}）" if close else f"（{allowed}）"
 
 
 def check_keys(src: Source, where: str, data: dict, known: set, line: int | None) -> None:
