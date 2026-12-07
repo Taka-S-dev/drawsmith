@@ -4,14 +4,14 @@
 
 becomes the items of the shapes language (see base.py for the shared design
 rules). Every pattern takes "font_size" (points, as on the slide; 18 by
-default) and "size" ([width, height] in centimetres: the area the figure is
+default, 12 with --mode read) and "size" ([width, height] in centimetres: the area the figure is
 laid out to fill, and the size it is placed at).
 """
 
 from __future__ import annotations
 
 from ..core import Diagnostic
-from .base import DEFAULT_PT, MAX_PT, MIN_PT, PX_PER_PT, Figure, PatternError, Source, Tokens, did_you_mean
+from .base import DEFAULT_PT, MAX_PT, READ_PT, MIN_PT, PX_PER_PT, Figure, PatternError, Source, Tokens, did_you_mean
 
 PX_PER_CM = 96 / 2.54
 COMMON_KEYS = {"pattern", "font_size", "size"}
@@ -27,9 +27,15 @@ def names() -> list[str]:
     return sorted(_modules())
 
 
-def expand(data: dict, text: str, file: str) -> tuple[dict, list[Diagnostic], list[int | None]]:
+def default_pt(mode: str = "present") -> float:
+    """The text size of a pattern that does not set font_size."""
+    return READ_PT if mode == "read" else DEFAULT_PT
+
+
+def expand(data: dict, text: str, file: str, mode: str = "present") -> tuple[dict, list[Diagnostic], list[int | None]]:
     """(shapes data, warnings, the source line of each item) for a pattern source.
-    Raises PatternError for mistakes in it."""
+    Raises PatternError for mistakes in it. mode "read" makes the text 12 pt
+    unless the source sets font_size."""
     src = Source(text, file)
     patterns = _modules()
     name = data.get("pattern")
@@ -38,10 +44,11 @@ def expand(data: dict, text: str, file: str) -> tuple[dict, list[Diagnostic], li
         src.raise_errors()
     module = patterns[name]
 
-    pt = data.get("font_size", DEFAULT_PT)
+    fallback = default_pt(mode)
+    pt = data.get("font_size", fallback)
     if isinstance(pt, bool) or not isinstance(pt, (int, float)) or not MIN_PT <= pt <= MAX_PT:
         src.error(src.line_of("font_size"), f"font_size は {MIN_PT:g} から {MAX_PT:g} の数（pt、スライドでの大きさ）にする（いまは {pt!r}）", "BAD_VALUE")
-        pt = DEFAULT_PT
+        pt = fallback
     size = data.get("size")
     if size is not None and not (
         isinstance(size, list) and len(size) == 2

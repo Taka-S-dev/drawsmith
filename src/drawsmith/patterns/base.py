@@ -30,6 +30,7 @@ from ..core import Diagnostic
 
 PX_PER_PT = 4 / 3  # the drawing is in CSS pixels; sizes are given in points
 DEFAULT_PT = 18.0  # body text on a slide, as projected
+READ_PT = 12.0  # body text on a slide read on a screen, zoomed in as needed (--mode read)
 MIN_PT, MAX_PT = 8.0, 48.0
 
 CIRCLED = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳"

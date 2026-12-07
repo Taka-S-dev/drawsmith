@@ -248,20 +248,21 @@ def item_lines(text: str, array: str = "items") -> list[int]:
 # ---------------------------------------------------------------- build
 
 
-def build(text: str, file: str, theme: str = "default", fonts: tuple[str, ...] = (), deck=None) -> Drawing:
+def build(text: str, file: str, theme: str = "default", fonts: tuple[str, ...] = (), deck=None, mode: str = "present") -> Drawing:
     """Parse, lay out, check and draw. Raises ShapesError for mistakes in the source.
 
     Text is measured with the first of `fonts` that can be found (the font the
-    SVG will be drawn in), or estimated when none can.
+    SVG will be drawn in), or estimated when none can. mode "read" sets the
+    default text size of a pattern for reading on a screen.
     """
     token = _MEASURE.set(measurer_for(tuple(fonts)) if fonts else None)
     try:
-        return _build(text, file, theme, fonts, deck)
+        return _build(text, file, theme, fonts, deck, mode)
     finally:
         _MEASURE.reset(token)
 
 
-def _build(text: str, file: str, theme: str, fonts: tuple[str, ...], deck) -> Drawing:
+def _build(text: str, file: str, theme: str, fonts: tuple[str, ...], deck, mode: str = "present") -> Drawing:
     try:
         data = json.loads(text)
     except json.JSONDecodeError as e:
@@ -273,7 +274,7 @@ def _build(text: str, file: str, theme: str, fonts: tuple[str, ...], deck) -> Dr
         from .patterns import PatternError, expand
 
         try:
-            data, pattern_warnings, pattern_lines = expand(data, text, file)
+            data, pattern_warnings, pattern_lines = expand(data, text, file, mode)
         except PatternError as e:
             raise ShapesError(e.diagnostics) from None
     if not isinstance(data, dict) or not isinstance(data.get("items"), list):

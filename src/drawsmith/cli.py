@@ -41,8 +41,15 @@ def main(argv: list[str] | None = None) -> int:
     p_render.add_argument(
         "--min-pt",
         type=float,
-        help="--fit の貼り先で、本文の文字がこの大きさ（pt）より小さければ注意にする。既定はスライド 12、A4 の本文 8。"
-        "発表用のスライドなら 18 など",
+        help="--fit の貼り先で、本文の文字がこの大きさ（pt）より小さければ注意にする。既定はスライド 12、A4 の本文 8"
+        "（--mode read ではスライド 10、A4 の本文 7）。発表用のスライドなら 18 など",
+    )
+    p_render.add_argument(
+        "--mode",
+        choices=["present", "read"],
+        default="present",
+        help="図の使い方：present（既定。人に見せる）、read（画面で拡大しながら読む解説用。"
+        "合格の線を下げ〈スライド 10 pt、A4 7 pt〉、パターンの文字を既定で 12 pt にする）",
     )
     p_render.add_argument(
         "--allow-script",
@@ -142,6 +149,7 @@ def _render(args: argparse.Namespace) -> int:
         allow_scripts=args.allow_script,
         script_inputs=args.input,
         isolated=not args.no_isolation,
+        mode=args.mode,
     )
     ok = all(r.ok for r in results)
     if args.strict and any(r.warnings for r in results):

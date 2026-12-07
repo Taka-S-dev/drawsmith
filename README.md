@@ -53,6 +53,7 @@ drawsmith render 流れ.mmd --theme mono       # 白黒で印刷しても読め�
 drawsmith render 流れ.mmd --theme 資料.pptx  # その資料のテーマの色とフォントで描く
 drawsmith render 流れ.mmd --fit slide        # スライドに収めたときの文字の大きさを出す（page は A4 縦の本文）
 drawsmith render 流れ.mmd --fit slide --min-pt 18  # 発表用：スライドで本文が 18 pt 未満なら注意にする（2 回描くと、この図の文字の上限も出る）
+drawsmith render 流れ.dot --fit slide --mode read  # 読む用（画面で拡大して読む解説）：合格の線を 10 pt に下げ、パターンの文字を既定で 12 pt にする
 drawsmith render 流れ.mmd --strict           # 注意（文字の重なり、小さすぎる文字など）が残れば失敗にする
 drawsmith render 構成.shapes.json --format svg,png,pptx   # PowerPoint で直せる図形のスライドも出す
 drawsmith render 売上.chart.json --format svg,png,pptx,xlsx   # PowerPoint・Excel のグラフそのものも出す

@@ -39,6 +39,17 @@ DESTINATIONS = {
     "page": Destination("page", "A4 縦の本文", 15.0, 20.0, 8.0),
 }
 
+# What a figure is for. present: shown to a room (the sizes above). read: read
+# on a screen, zoomed in as needed, so a whole process may sit on one slide in
+# smaller text (an explainer a person or an agent reads at their own pace).
+MODES = ("present", "read")
+READ_MIN_PT = {"slide": 10.0, "page": 7.0}
+
+
+def floor_pt(destination: str, mode: str = "present") -> float:
+    """The smallest body text that passes at a destination, for a mode."""
+    return READ_MIN_PT[destination] if mode == "read" else DESTINATIONS[destination].min_pt
+
 _SVG_TAG = re.compile(rb"<svg\b[^>]*>", re.S)
 _ATTR = r'\b{}\s*=\s*"([^"]*)"'
 _LENGTH = re.compile(r"^\s*([\d.]+)\s*(px|pt|cm|mm|in|%)?\s*$")
@@ -400,12 +411,14 @@ def recorded(found) -> dict:
     }
 
 
-def judge(entry: dict, destination: str, min_pt: float | None, advice: str | None) -> dict:
-    """A recorded measurement judged for a destination and smallest size."""
+def judge(entry: dict, destination: str, min_pt: float | None, advice: str | None, mode: str = "present") -> dict:
+    """A recorded measurement judged for a destination and smallest size
+    (min_pt, else the floor of the destination for the mode)."""
     import dataclasses
 
     base = DESTINATIONS["slide"] if entry["kind"] == "pptx" else DESTINATIONS[destination]
-    target = dataclasses.replace(base, min_pt=min_pt) if min_pt is not None else base
+    floor = min_pt if min_pt is not None else floor_pt(base.name, mode)
+    target = dataclasses.replace(base, min_pt=floor)
     if entry["kind"] == "pptx":
         found = DeckFit(target, entry["body_pt"], entry.get("reason", ""))
     else:

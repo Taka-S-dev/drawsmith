@@ -38,7 +38,7 @@ class ShapesAdapter(Adapter):
     def render(self, src: Path, out_base: Path, options: Options) -> tuple[list[Path], list[Diagnostic]]:
         text = read_source(src)
         try:
-            drawing = build(text, str(src), theme=options.theme, fonts=options.fonts, deck=options.palette)
+            drawing = build(text, str(src), theme=options.theme, fonts=options.fonts, deck=options.palette, mode=options.mode)
         except ShapesError as e:
             raise RenderError(e.diagnostics) from None
 

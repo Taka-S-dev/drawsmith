@@ -109,6 +109,7 @@ class Options:
     inputs: tuple[str, ...] = ()  # files read besides the source (the theme's deck or colour file)
     isolated: bool = True  # run a script in the box (isolation.py); False only with --no-isolation
     script_inputs: tuple[str, ...] = ()  # files a script may read, copied next to it in the box
+    mode: str = "present"  # "present" (shown to a room) or "read" (read on a screen): see fit.MODES
 
 
 class RenderError(Exception):
@@ -148,6 +149,7 @@ def render(
     allow_scripts: bool = False,
     script_inputs: tuple | list = (),
     isolated: bool = True,
+    mode: str = "present",
 ) -> Result:
     """Render one source file. Never raises for problems in the source: they are in Result.errors.
 
@@ -160,7 +162,7 @@ def render(
     """
     return render_many(
         [source], formats=formats, out_dir=out_dir, timeout=timeout, theme=theme, use_cache=use_cache, fit=fit, force=force,
-        min_pt=min_pt, allow_scripts=allow_scripts, script_inputs=script_inputs, isolated=isolated,
+        min_pt=min_pt, allow_scripts=allow_scripts, script_inputs=script_inputs, isolated=isolated, mode=mode,
     )[0]
 
 
@@ -182,6 +184,7 @@ class Job:
     errors: list[Diagnostic] = field(default_factory=list)
     notes: list[Diagnostic] = field(default_factory=list)
     min_pt: float | None = None  # the smallest body text asked for at the destination (--min-pt)
+    mode: str = "present"  # what the figure is for (--mode): sets the default floor and pattern text size
 
 
 @dataclass
@@ -246,11 +249,12 @@ def plan(
     allow_scripts: bool = False,
     script_inputs: tuple | list = (),
     isolated: bool = True,
+    mode: str = "present",
 ) -> Plan:
     """Everything a run would read and write, checked, without writing anything."""
     from . import markdown
     from .adapters import adapter_for, source_stem, supported_extensions
-    from .fit import DESTINATIONS
+    from .fit import DESTINATIONS, MODES
     from .theme import ThemeError, is_theme_file, load
 
     sources = [Path(s) for s in sources]
@@ -269,6 +273,8 @@ def plan(
         return everyone(f"対応していない貼り先: {fit}（対応: {', '.join(DESTINATIONS)}）", "UNKNOWN_DESTINATION")
     if min_pt is not None and not (isinstance(min_pt, (int, float)) and 0 < min_pt <= 200):
         return everyone(f"--min-pt は 0 より大きい数にする（いまは {min_pt}）", "BAD_VALUE")
+    if mode not in MODES:
+        return everyone(f"対応していないモード: {mode}（対応: {', '.join(MODES)}）", "BAD_VALUE")
     theme = theme or default_theme()
     palette = None
     theme_name = theme
@@ -346,12 +352,13 @@ def plan(
         given = (str(Path(theme).resolve()),) if palette is not None else ()
         job.options = Options(
             formats=internal, timeout=timeout, theme=theme_name, fonts=fonts, palette=palette, inputs=given,
-            isolated=isolated, script_inputs=checked_inputs if adapter.name == "matplotlib" else (),
+            isolated=isolated, script_inputs=checked_inputs if adapter.name == "matplotlib" else (), mode=mode,
         )
         job.formats = made
         job.out_base = target / source_stem(src, adapter)
         job.key = _source_key(data, adapter, job.options)
         job.min_pt = min_pt
+        job.mode = mode
         job.source_hash = hashlib.sha256(data).hexdigest()
         return job
 
@@ -560,6 +567,7 @@ def render_many(
     allow_scripts: bool = False,
     script_inputs: tuple | list = (),
     isolated: bool = True,
+    mode: str = "present",
 ) -> list[Result]:
     """Render several files, handing each engine all of its files at once.
 
@@ -570,7 +578,7 @@ def render_many(
     """
     from . import markdown
 
-    the_plan = plan(sources, formats, out_dir, timeout, theme, fit, force, min_pt, allow_scripts, script_inputs, isolated)
+    the_plan = plan(sources, formats, out_dir, timeout, theme, fit, force, min_pt, allow_scripts, script_inputs, isolated, mode)
     sources = the_plan.sources
     job_results: dict[int, Result] = {}
 
@@ -759,7 +767,7 @@ def _apply_report(result: Result, job: Job, report: dict, fit: str | None, histo
     measured = report.get("fit", {}).get(fit, [])
     result.fit = []
     for entry in measured:
-        judged = judge(entry, fit, job.min_pt, _advice(job, entry, fit, history))
+        judged = judge(entry, fit, job.min_pt, _advice(job, entry, fit, history), job.mode)
         judged = {"file": entry["file"], "svg": entry["file"], **judged}
         result.fit.append(judged)
         prefix = f"{entry['file']}: " if len(measured) > 1 else ""
@@ -802,9 +810,9 @@ def _text_size(job: Job) -> float | None:
         if isinstance(data, dict) and isinstance(data.get("font_size"), (int, float)) and not isinstance(data.get("font_size"), bool):
             found = data["font_size"]
         elif isinstance(data, dict) and "pattern" in data:
-            from .patterns.base import DEFAULT_PT
+            from .patterns import default_pt
 
-            found = DEFAULT_PT  # a pattern's text is 18 pt unless it says otherwise
+            found = default_pt(job.mode)  # a pattern's text is 18 pt (12 to read) unless it says otherwise
     if found is not None:
         return float(found)
     return _DEFAULT_TEXT.get(engine)
@@ -833,11 +841,11 @@ def _advice(job: Job, entry: dict, fit: str, history: list | None = None) -> str
     """How to make the text larger, in this engine's own words, for this kind of
     diagram: from the size the source sets now, and, once it has been drawn at
     two sizes, from how this figure's text actually grew (with its ceiling)."""
-    from .fit import DESTINATIONS
+    from .fit import floor_pt
 
     body, limited = entry.get("body_pt"), entry.get("limited_by")
     kind = entry.get("kind")
-    target = job.min_pt or DESTINATIONS["slide" if kind == "pptx" else fit].min_pt
+    target = job.min_pt or floor_pt("slide" if kind == "pptx" else fit, job.mode)
     current = _text_size(job)
     engine = job.adapter.name if job.adapter is not None else ""
 
@@ -1172,6 +1180,9 @@ def _source_key(data: bytes, adapter, options: Options) -> str:
                 "fonts": list(options.fonts),
                 "theme": options.theme,
                 "palette": options.palette.key() if options.palette is not None else None,
+                # The mode changes only a pattern's text size (in the shapes engine); elsewhere
+                # it changes how the same drawing is judged, and present keeps the keys it always had.
+                **({"mode": options.mode} if options.mode != "present" and adapter.name == "shapes" else {}),
             },
             sort_keys=True,
         ).encode("utf-8")
