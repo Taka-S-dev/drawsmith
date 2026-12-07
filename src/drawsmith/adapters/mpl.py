@@ -49,8 +49,8 @@ class MatplotlibAdapter(Adapter):
             "theme": options.theme,
             "palette": dict(options.palette.colors) if options.palette is not None else None,
             "inputs": list(options.inputs),
-            "png_target_width": PNG_TARGET_WIDTH,
-            "png_dpi_range": list(PNG_DPI_RANGE),
+            "png_target_width": PNG_TARGET_WIDTH * options.png_scale,
+            "png_dpi_range": [PNG_DPI_RANGE[0], PNG_DPI_RANGE[1] * options.png_scale],
         }
         if options.isolated:
             data, depends = self._render_boxed(src, out_base, job, options)

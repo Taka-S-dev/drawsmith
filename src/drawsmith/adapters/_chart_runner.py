@@ -39,7 +39,7 @@ def main() -> None:
     except UnicodeDecodeError as e:
         result["errors"] = [{"line": None, "message": f"UTF-8 として読めない（{e.reason}）"}]
     else:
-        outputs, notes = draw(chart, out_base, formats, tuple(job["fonts"]), job["theme"], job["palette"])
+        outputs, notes = draw(chart, out_base, formats, tuple(job["fonts"]), job["theme"], job["palette"], job.get("png_scale", 1.0))
         result["outputs"] = [str(p) for p in outputs]
         result["warnings"] = [diag(d) for d in chart.warnings] + [{"line": None, "message": message, "code": code} for code, message in notes]
         result["notes"] = [diag(d) for d in chart.notes]

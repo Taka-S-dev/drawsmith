@@ -67,6 +67,7 @@ class ChartAdapter(Adapter):
                         "theme": options.theme,
                         "palette": dict(options.palette.colors) if options.palette is not None else None,
                         "template": template,
+                        "png_scale": options.png_scale,
                         "result": str(report),
                     },
                     ensure_ascii=False,

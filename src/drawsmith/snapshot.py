@@ -19,14 +19,16 @@ class SnapshotError(Exception):
     pass
 
 
-def svg_to_png(svg: Path, png: Path, width: float, height: float, target_width: int, timeout: float) -> None:
+def svg_to_png(svg: Path, png: Path, width: float, height: float, target_width: int, timeout: float, png_scale: float = 1.0) -> None:
+    """Draw the SVG as a PNG about target_width pixels wide, png_scale times that (and
+    the upper limit raised alike) for --png-scale."""
     browser = find_browser()
     if browser is None:
         raise SnapshotError(
             "PNG を作るブラウザ（Chrome / Edge）が見つからない。入れるか、DRAWSMITH_BROWSER にパスを書く。SVG だけなら --format svg"
         )
     w, h = max(1, round(width)), max(1, round(height))
-    scale = max(SCALE_RANGE[0], min(SCALE_RANGE[1], target_width / w))
+    scale = max(SCALE_RANGE[0], min(SCALE_RANGE[1] * png_scale, target_width * png_scale / w))
     # Headless Chrome does not draw a window below a certain size correctly: at
     # 402x132 only the top band of the figure came out. So a small figure is shown
     # k times larger in a window at least MIN_WINDOW, and the device scale factor

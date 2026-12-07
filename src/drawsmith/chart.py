@@ -508,8 +508,12 @@ def _number(value: float) -> str:
 # ---------------------------------------------------------------- picture
 
 
-def draw(chart: Chart, out_base: Path, formats: tuple[str, ...], fonts: tuple[str, ...], theme: str, deck_colors: dict | None) -> tuple[list[Path], list[str]]:
-    """Write the SVG and PNG asked for. Returns the files and warnings about the picture."""
+def draw(
+    chart: Chart, out_base: Path, formats: tuple[str, ...], fonts: tuple[str, ...], theme: str, deck_colors: dict | None,
+    png_scale: float = 1.0,
+) -> tuple[list[Path], list[str]]:
+    """Write the SVG and PNG asked for (the PNG png_scale times its usual size).
+    Returns the files and warnings about the picture."""
     import logging
 
     import matplotlib
@@ -588,7 +592,7 @@ def draw(chart: Chart, out_base: Path, formats: tuple[str, ...], fonts: tuple[st
         for fmt in ("svg", "png"):
             if fmt in formats:
                 path = out_base.parent / f"{out_base.name}.{fmt}"
-                fig.savefig(path, format=fmt, dpi=PNG_DPI)
+                fig.savefig(path, format=fmt, dpi=PNG_DPI * png_scale if fmt == "png" else PNG_DPI)
                 outputs.append(path)
     notes = [
         ("MARK_CROWDED", f"印「{label}」の見出しを、ほかの文字や線にかからない場所に置けなかった（見出しを短くするか、値のラベルを外す）")

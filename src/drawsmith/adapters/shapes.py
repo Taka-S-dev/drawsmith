@@ -48,7 +48,7 @@ class ShapesAdapter(Adapter):
         if "png" in options.formats:
             png = output_path(out_base, "png")
             try:
-                svg_to_png(svg, png, drawing.width, drawing.height, PNG_TARGET_WIDTH, options.timeout)
+                svg_to_png(svg, png, drawing.width, drawing.height, PNG_TARGET_WIDTH, options.timeout, options.png_scale)
             except SnapshotError as e:
                 raise RenderError([Diagnostic(str(src), None, str(e))]) from None
             outputs.append(png)

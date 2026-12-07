@@ -61,7 +61,7 @@ class GraphvizAdapter(Adapter):
             path.write_bytes(svg)
             outputs.append(path)
         if "png" in options.formats:
-            dpi = png_dpi(self._width_inches(svg))
+            dpi = png_dpi(self._width_inches(svg), options.png_scale)
             png, _ = self._dot(["-Tpng:cairo", f"-Gdpi={dpi}"], data, src, options.timeout)
             path = output_path(out_base, "png")
             path.write_bytes(png)

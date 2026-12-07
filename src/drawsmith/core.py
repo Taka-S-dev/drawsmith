@@ -44,6 +44,9 @@ FONT_FAMILIES = ("Yu Gothic", "Meiryo", "Hiragino Sans", "Noto Sans CJK JP", "No
 # Target width of PNG output in pixels: large enough for the text to be readable.
 PNG_TARGET_WIDTH = 1600
 PNG_DPI_RANGE = (96, 200)
+# --png-scale: a PNG to be read zoomed in, pasted where an SVG cannot go, is drawn
+# this many times larger (the target width and every engine's upper limit grow alike).
+PNG_SCALE_RANGE = (1.0, 4.0)
 
 # Earlier versions marked their SVGs and PNGs with this instead of keeping a
 # record; such a file is recognised as this tool's when it is first replaced.
@@ -110,6 +113,7 @@ class Options:
     isolated: bool = True  # run a script in the box (isolation.py); False only with --no-isolation
     script_inputs: tuple[str, ...] = ()  # files a script may read, copied next to it in the box
     mode: str = "present"  # "present" (shown to a room) or "read" (read on a screen): see fit.MODES
+    png_scale: float = 1.0  # how many times larger than usual the PNG is drawn (--png-scale)
 
 
 class RenderError(Exception):
@@ -120,12 +124,13 @@ class RenderError(Exception):
         self.diagnostics = diagnostics
 
 
-def png_dpi(width_inches: float) -> int:
-    """DPI that makes a figure of the given width about PNG_TARGET_WIDTH pixels wide."""
+def png_dpi(width_inches: float, scale: float = 1.0) -> int:
+    """DPI that makes a figure of the given width about PNG_TARGET_WIDTH pixels wide
+    (scale times that, with the upper limit raised alike, for --png-scale)."""
     low, high = PNG_DPI_RANGE
     if width_inches <= 0:
         return low
-    return int(max(low, min(high, PNG_TARGET_WIDTH / width_inches)))
+    return int(max(low, min(high * scale, PNG_TARGET_WIDTH * scale / width_inches)))
 
 
 def default_theme() -> str:
@@ -150,6 +155,7 @@ def render(
     script_inputs: tuple | list = (),
     isolated: bool = True,
     mode: str = "present",
+    png_scale: float = 1.0,
 ) -> Result:
     """Render one source file. Never raises for problems in the source: they are in Result.errors.
 
@@ -163,6 +169,7 @@ def render(
     return render_many(
         [source], formats=formats, out_dir=out_dir, timeout=timeout, theme=theme, use_cache=use_cache, fit=fit, force=force,
         min_pt=min_pt, allow_scripts=allow_scripts, script_inputs=script_inputs, isolated=isolated, mode=mode,
+        png_scale=png_scale,
     )[0]
 
 
@@ -250,6 +257,7 @@ def plan(
     script_inputs: tuple | list = (),
     isolated: bool = True,
     mode: str = "present",
+    png_scale: float = 1.0,
 ) -> Plan:
     """Everything a run would read and write, checked, without writing anything."""
     from . import markdown
@@ -275,6 +283,9 @@ def plan(
         return everyone(f"--min-pt は 0 より大きい数にする（いまは {min_pt}）", "BAD_VALUE")
     if mode not in MODES:
         return everyone(f"対応していないモード: {mode}（対応: {', '.join(MODES)}）", "BAD_VALUE")
+    low, high = PNG_SCALE_RANGE
+    if isinstance(png_scale, bool) or not isinstance(png_scale, (int, float)) or not low <= png_scale <= high:
+        return everyone(f"--png-scale は {low:g} から {high:g} の数にする（いまは {png_scale}）", "BAD_VALUE")
     theme = theme or default_theme()
     palette = None
     theme_name = theme
@@ -353,6 +364,7 @@ def plan(
         job.options = Options(
             formats=internal, timeout=timeout, theme=theme_name, fonts=fonts, palette=palette, inputs=given,
             isolated=isolated, script_inputs=checked_inputs if adapter.name == "matplotlib" else (), mode=mode,
+            png_scale=float(png_scale),
         )
         job.formats = made
         job.out_base = target / source_stem(src, adapter)
@@ -568,6 +580,7 @@ def render_many(
     script_inputs: tuple | list = (),
     isolated: bool = True,
     mode: str = "present",
+    png_scale: float = 1.0,
 ) -> list[Result]:
     """Render several files, handing each engine all of its files at once.
 
@@ -578,7 +591,7 @@ def render_many(
     """
     from . import markdown
 
-    the_plan = plan(sources, formats, out_dir, timeout, theme, fit, force, min_pt, allow_scripts, script_inputs, isolated, mode)
+    the_plan = plan(sources, formats, out_dir, timeout, theme, fit, force, min_pt, allow_scripts, script_inputs, isolated, mode, png_scale)
     sources = the_plan.sources
     job_results: dict[int, Result] = {}
 
@@ -1183,6 +1196,8 @@ def _source_key(data: bytes, adapter, options: Options) -> str:
                 # The mode changes only a pattern's text size (in the shapes engine); elsewhere
                 # it changes how the same drawing is judged, and present keeps the keys it always had.
                 **({"mode": options.mode} if options.mode != "present" and adapter.name == "shapes" else {}),
+                # A larger PNG is another drawing; at the usual size the keys stay as they were.
+                **({"png_scale": options.png_scale} if options.png_scale != 1 and "png" in options.formats else {}),
             },
             sort_keys=True,
         ).encode("utf-8")

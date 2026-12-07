@@ -96,7 +96,7 @@ class PlantUmlAdapter(Adapter):
             outputs.append(path)
         if "png" in options.formats:
             m = _SVG_WIDTH.search(svg)
-            dpi = png_dpi(float(m.group(1)) / _BASE_DPI) if m else _BASE_DPI
+            dpi = png_dpi(float(m.group(1)) / _BASE_DPI, options.png_scale) if m else round(_BASE_DPI * options.png_scale)
             png = draw("png", [f"-Sdpi={dpi}"])
             path = output_path(out_base, "png")
             path.write_bytes(png)

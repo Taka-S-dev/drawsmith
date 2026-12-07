@@ -52,6 +52,13 @@ def main(argv: list[str] | None = None) -> int:
         "合格の線を下げ〈スライド 10 pt、A4 7 pt〉、パターンの文字を既定で 12 pt にする）",
     )
     p_render.add_argument(
+        "--png-scale",
+        type=float,
+        default=1.0,
+        metavar="N",
+        help="PNG を N 倍の大きさで描く（1〜4、既定 1。幅 1600 px 前後が N 倍になる）。SVG を貼れない先に、拡大して読む PNG を貼るとき",
+    )
+    p_render.add_argument(
         "--allow-script",
         action="store_true",
         help=".py（matplotlib のスクリプト）を描く。Python のコードとして動かすので、自分で書いたか中身を読んだものだけに付ける",
@@ -150,6 +157,7 @@ def _render(args: argparse.Namespace) -> int:
         script_inputs=args.input,
         isolated=not args.no_isolation,
         mode=args.mode,
+        png_scale=args.png_scale,
     )
     ok = all(r.ok for r in results)
     if args.strict and any(r.warnings for r in results):
