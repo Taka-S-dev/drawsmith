@@ -286,7 +286,7 @@ drawsmith patterns --gallery 見本  # 全部の見本を描いて一覧のペ�
   （`"step": true` で番号付きの手順）、まとまり `{"band": "1. 注文を受ける", "highlight": true, "steps": [...]}`・`{"loop": "商品ごと", "steps": [...]}`・
   `{"alt": [{"if": "成功", "steps": [...]}, {"if": "失敗", "steps": [...]}]}`、横の注記 `{"aside": "ここから先は後から届く"}`
 - `flow`：`"steps"` に `{"id": "left", "text": "本が残る？", "no": "end"}`（判断。もう一方の答えは次の手順へ）、`{"text": "...", "next": "left"}`（戻る）、
-  `{"id": "end", "text": "終わり", "end": true}`。同じ手順へ戻る線は 1 本にまとまり、判断から行く終わりはその横に置かれる
+  `{"id": "end", "text": "終わり", "end": true}`、強調は `"highlight": true`。同じ手順へ戻る線は 1 本にまとまり、判断から行く終わりはその横に置かれる
 - `lanes`：`"lanes": [{"label": "申請する人", "passes": "申請書", "steps": [{"text": "申請書に書く", "kind": "process"}, ...]}, ...]`。
   最後の手順に `"results": [{"if": "規程どおり", "text": "承認", "kind": "success"}, ...]` で結果の分かれ（条件は線のラベル。2 つまで。結果に分かれる立場は最後に置く）
 - `states`：`"rows": [{"cells": ["A", {"text": "B", "as": "focus"}, "C"], "text": "1 件目"}]`（`as` は `focus`・`done`・`dim`。`"|"` で列を分ける）、`"legend"`

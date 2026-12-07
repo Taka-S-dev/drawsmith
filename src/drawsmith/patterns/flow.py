@@ -18,7 +18,9 @@ next step. "next" jumps elsewhere; "end": true stops. The layout:
   from a decision sits to its right, on the line that leads to it;
 - lines back up (loops) run on the left, every line back to the same step
   merged into one, joining it from the side; jumps forward run on the right;
-- steps are numbered ①②③ when "numbered" is set, so code and text can point at them.
+- steps are numbered ①②③ when "numbered" is set, so code and text can point at them;
+- "highlight": true marks the step the slide is about (solid accent, as in the
+  other patterns); "style" picks any other colour role.
 """
 
 from __future__ import annotations
@@ -28,7 +30,7 @@ from dataclasses import dataclass
 from .base import Figure, Source, box_size, check_keys, circled, flag, measure, text_of, wrap
 
 KEYS = {"steps", "numbered", "answers"}
-STEP_KEYS = {"id", "text", "yes", "no", "next", "end", "style"}
+STEP_KEYS = {"id", "text", "yes", "no", "next", "end", "style", "highlight"}
 STYLES = ("default", "strong", "emphasis", "subtle", "success", "danger", "warning")
 
 
@@ -43,6 +45,7 @@ class Step:
     end: bool
     style: str | None
     line: int | None
+    highlight: bool = False
     number: int = 0
     side: bool = False  # an end placed beside the decision that leads to it
     x: float = 0.0
@@ -91,6 +94,11 @@ def _read(src: Source, data: dict) -> tuple[list[Step], tuple[str, str], bool]:
         if style is not None and style not in STYLES:
             src.error(line, f"{where}style は {', '.join(STYLES)} のどれか（いまは {style!r}）", "BAD_VALUE")
             style = None
+        highlight = flag(src, raw_step, "highlight", where, line)
+        if highlight and style is not None:
+            src.error(line, f"{where}highlight と style は一緒に使えない（highlight は style \"strong\" で太字にするのと同じ）", "BAD_VALUE")
+        elif highlight:
+            style = "strong"  # the accent every pattern uses for what is highlighted
         refs = {}
         for key in ("yes", "no", "next"):
             value = raw_step.get(key)
@@ -105,7 +113,7 @@ def _read(src: Source, data: dict) -> tuple[list[Step], tuple[str, str], bool]:
             src.error(line, f"{where}end の手順に行き先は書けない")
         ids[step_id] = len(steps)
         steps.append(Step(len(steps), step_id, text_of(src, raw_step.get("text"), f"{where}text ", line), refs["yes"], refs["no"],
-                          refs["next"], end, style, line))
+                          refs["next"], end, style, line, highlight))
     for step in steps:
         for key in ("yes", "no", "next"):
             target = getattr(step, key)
@@ -211,7 +219,7 @@ def layout(src: Source, data: dict, fig: Figure, area) -> None:
     for s in steps:
         fig.at = s.line
         s.shape_id = fig.box(s.x, s.y, s.w, s.h, texts[s.id], kind="diamond" if s.decision else "round",
-                             style=style_of(s), bold=s.end or s is column[0], id=f"_{s.id}")
+                             style=style_of(s), bold=s.end or s is column[0] or s.highlight, id=f"_{s.id}")
 
     # Every edge: straight down to the step below, beside to an end of its own,
     # or along a side of the column.

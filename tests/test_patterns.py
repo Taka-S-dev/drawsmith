@@ -243,6 +243,22 @@ class FlowLayoutTest(unittest.TestCase):
         self.assertIn("「left」", error.message)
         self.assertEqual(error.line, 17)
 
+    def test_a_step_is_highlighted_as_in_the_other_patterns(self):
+        source = json.loads(json.dumps(RETURNS))
+        source["steps"][2]["highlight"] = True
+        d = drawn(source)
+        self.assertEqual([str(w) for w in d.warnings], [])
+        highlighted = box_named(d, "本を 1 冊取り出す")
+        self.assertEqual(highlighted.style, "strong")  # the solid accent, as steps and sequence use
+        self.assertNotEqual(box_named(d, "予約した人に知らせる").style, "strong")
+
+    def test_highlight_and_style_together_are_refused(self):
+        source = json.loads(json.dumps(RETURNS))
+        source["steps"][2].update({"highlight": True, "style": "danger"})
+        with self.assertRaises(ShapesError) as caught:
+            drawn(source)
+        self.assertEqual([e.code for e in caught.exception.diagnostics], ["BAD_VALUE"])
+
 
 class LanesLayoutTest(unittest.TestCase):
     def test_lanes_are_one_height_and_the_hand_over_is_straight(self):
