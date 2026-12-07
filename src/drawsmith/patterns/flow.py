@@ -15,7 +15,8 @@ next step. "next" jumps elsewhere; "end": true stops. The layout:
 
 - one column, every box as wide as the widest, so the flow reads straight down;
 - the answer that goes on is labelled beside the arrow down; an end reached
-  from a decision sits to its right, on the line that leads to it;
+  from a decision sits to its right, on the line that leads to it (one per
+  decision: when both answers end, the end written next goes on down);
 - lines back up (loops) run on the left, every line back to the same step
   merged into one, joining it from the side; jumps forward run on the right;
 - steps are numbered ①②③ when "numbered" is set, so code and text can point at them;
@@ -152,11 +153,21 @@ def layout(src: Source, data: dict, fig: Figure, area) -> None:
         for target, word in outgoing[s.id]:
             incoming[target].append((s, word))
 
-    # An end reached from one decision only, from above, sits beside it.
+    # An end reached from one decision only, from above, sits beside it. A decision
+    # has one place beside it: when both its answers end, the end written right after
+    # it stays in the column below (the first, if neither is), and the other goes beside.
+    beside: dict[str, list[Step]] = {}
     for s in steps:
         sources = incoming[s.id]
         if s.end and len(sources) == 1 and sources[0][0].decision and sources[0][0].index < s.index:
-            s.side = True
+            beside.setdefault(sources[0][0].id, []).append(s)
+    for decision_id, ends in beside.items():
+        if len(ends) > 1:
+            following = after(by_id[decision_id])
+            stays = next((e for e in ends if e.id == following), ends[0])
+            ends = [e for e in ends if e is not stays]
+        for e in ends:
+            e.side = True
     column = [s for s in steps if not s.side]
     row = {s.id: n for n, s in enumerate(column)}
     count = 0

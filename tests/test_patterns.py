@@ -243,6 +243,41 @@ class FlowLayoutTest(unittest.TestCase):
         self.assertIn("「left」", error.message)
         self.assertEqual(error.line, 17)
 
+    def test_two_decisions_ending_three_ways_do_not_overlap(self):
+        # Each decision has one place beside it: the end written right after the last
+        # decision goes on down the column, the others sit beside their decision.
+        written_with_no = {"pattern": "flow", "steps": [
+            {"text": "受け付ける"},
+            {"text": "在庫がある？", "no": "c"},
+            {"text": "支払い済み？", "no": "b"},
+            {"id": "a", "text": "発送する", "end": True},
+            {"id": "b", "text": "支払いを待つ", "end": True},
+            {"id": "c", "text": "取り寄せる", "end": True}]}
+        written_with_both = json.loads(json.dumps(written_with_no))
+        written_with_both["steps"][1].update({"id": "d1", "yes": "d2"})
+        written_with_both["steps"][2].update({"id": "d2", "yes": "a"})
+        for source in (written_with_no, written_with_both):
+            d = drawn(source)
+            self.assertEqual([str(w) for w in d.warnings], [])
+            first, second = box_named(d, "在庫がある？"), box_named(d, "支払い済み？")
+            for decision, end in ((first, box_named(d, "取り寄せる")), (second, box_named(d, "支払いを待つ"))):
+                self.assertAlmostEqual(decision.cy, end.cy, places=1)
+                self.assertGreater(end.x, decision.x + decision.w)
+            below = box_named(d, "発送する")
+            self.assertGreater(below.y, second.y + second.h)
+            self.assertAlmostEqual(below.cx, second.cx, places=1)
+
+    def test_of_two_ends_the_one_written_next_stays_below(self):
+        d = drawn({"pattern": "flow", "steps": [
+            {"text": "受け付ける"},
+            {"text": "在庫がある？", "yes": "ok", "no": "ng"},
+            {"id": "ng", "text": "取り寄せる", "end": True},
+            {"id": "ok", "text": "発送する", "end": True}]})
+        self.assertEqual([str(w) for w in d.warnings], [])
+        decision = box_named(d, "在庫がある？")
+        self.assertGreater(box_named(d, "取り寄せる").y, decision.y + decision.h)
+        self.assertAlmostEqual(box_named(d, "発送する").cy, decision.cy, places=1)
+
     def test_a_step_is_highlighted_as_in_the_other_patterns(self):
         source = json.loads(json.dumps(RETURNS))
         source["steps"][2]["highlight"] = True
