@@ -299,6 +299,23 @@ class FlowLayoutTest(unittest.TestCase):
             self.assertGreater(below.y, second.y + second.h)
             self.assertAlmostEqual(below.cx, second.cx, places=1)
 
+    def test_an_end_beside_its_decision_moves_below_rather_than_be_crossed(self):
+        # The line from 支払えた？ to 3 回以内？ runs along the right: an end beside
+        # 3 回以内？ would sit on it, so that end goes below its decision instead.
+        d = drawn({"pattern": "flow", "steps": [
+            {"text": "注文を受ける"},
+            {"id": "pay", "text": "支払う"},
+            {"text": "支払えた？", "no": "retry"},
+            {"text": "発送する"},
+            {"id": "ok", "text": "配送完了", "end": True, "style": "success"},
+            {"id": "retry", "text": "3 回以内？", "yes": "pay", "no": "ng"},
+            {"id": "ng", "text": "注文を取り消す", "end": True, "style": "danger"}]})
+        self.assertEqual([str(w) for w in d.warnings], [])
+        retry, cancel = box_named(d, "3 回以内？"), box_named(d, "注文を取り消す")
+        self.assertGreater(cancel.y, retry.y + retry.h)
+        done = box_named(d, "配送完了")
+        self.assertGreater(retry.y - (done.y + done.h), 40)  # a clear gap below an end
+
     def test_of_two_ends_the_one_written_next_stays_below(self):
         d = drawn({"pattern": "flow", "steps": [
             {"text": "受け付ける"},

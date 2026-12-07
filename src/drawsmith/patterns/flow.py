@@ -177,15 +177,101 @@ def layout(src: Source, data: dict, fig: Figure, area) -> None:
         sources = incoming[s.id]
         if s.end and len(sources) == 1 and sources[0][0].decision and sources[0][0].index < s.index:
             beside.setdefault(sources[0][0].id, []).append(s)
-    for decision_id, ends in beside.items():
-        if len(ends) > 1:
-            following = after(by_id[decision_id])
-            stays = next((e for e in ends if e.id == following), ends[0])
-            ends = [e for e in ends if e is not stays]
-        for e in ends:
-            e.side = True
-    column = [s for s in steps if not s.side]
-    row = {s.id: n for n, s in enumerate(column)}
+    in_column: set[str] = set()  # ends that would block a line along the right, kept in the column
+
+    def arrange():
+        """Which ends sit beside their decision, the column, and the side each line
+        along the column runs on: worked out again when an end is moved back."""
+        for s in steps:
+            s.side = False
+        for decision_id, ends in beside.items():
+            if len(ends) > 1:
+                following = after(by_id[decision_id])
+                stays = next((e for e in ends if e.id == following), ends[0])
+                ends = [e for e in ends if e is not stays]
+            for e in ends:
+                e.side = e.id not in in_column
+        column = [s for s in steps if not s.side]
+        row = {s.id: n for n, s in enumerate(column)}
+
+        def down(s: Step):
+            if s.id not in row or row[s.id] + 1 >= len(column):
+                return None
+            below = column[row[s.id] + 1].id
+            return next(((target, word) for target, word in outgoing[s.id] if target == below), None)
+
+        groups: dict[tuple, list] = {}  # (target, up or down) -> [(source, word)]
+        for s in steps:
+            for target_id, word in outgoing[s.id]:
+                if down(s) != (target_id, word) and not by_id[target_id].side:
+                    groups.setdefault((target_id, "up" if row[target_id] < row[s.id] else "down"), []).append((s, word))
+        return column, row, down, groups
+
+    def choose_sides(row, groups):
+        """The side of the column each line runs along (see below), and the rows that
+        an end beside its decision closes on the right."""
+        blocked_right = {row[incoming[s.id][0][0].id] for s in steps if s.side}
+
+        def span(key) -> tuple[int, int]:
+            rows = [row[key[0]]] + [row[src.id] for src, _ in groups[key]]
+            return min(rows), max(rows)
+
+        def clash(a, b) -> bool:
+            (a0, a1), (b0, b1) = a, b
+            if a1 < b0 or b1 < a0:
+                return False  # apart
+            if (a0 < b0 and b1 < a1) or (b0 < a0 and a1 < b1):
+                return False  # one inside the other
+            return True
+
+        keys = sorted(groups, key=lambda k: span(k)[1] - span(k)[0])
+
+        def natural(key) -> str:
+            return "left" if key[1] == "up" else "right"
+
+        def rows_used(key) -> set[int]:
+            return {row[key[0]]} | {row[src.id] for src, _ in groups[key]}
+
+        def cost(sides: dict) -> tuple[int, int]:
+            """(crossings, lines off their natural side): the fewer the better, crossings first."""
+            crossings = 0
+            for n, a in enumerate(keys):
+                if sides[a] == "right" and rows_used(a) & blocked_right:
+                    crossings += 1
+                for b in keys[n + 1:]:
+                    if sides[a] == sides[b] and clash(span(a), span(b)):
+                        crossings += 1
+            return crossings, sum(1 for k in keys if sides[k] != natural(k))
+
+        if len(keys) <= 10:
+            import itertools
+
+            best = None
+            for choice in itertools.product(("left", "right"), repeat=len(keys)):
+                sides = dict(zip(keys, choice))
+                if best is None or cost(sides) < cost(best):
+                    best = sides
+            sides = best or {}
+        else:  # too many to try every way: each on its natural side unless that crosses
+            sides = {}
+            for key in keys:
+                other = "right" if natural(key) == "left" else "left"
+                sides[key] = natural(key)
+                if any(sides.get(o) == natural(key) and clash(span(key), span(o)) for o in sides if o != key):
+                    sides[key] = other
+        blocked_lines = {r for k in keys if sides.get(k) == "right" for r in rows_used(k) & blocked_right}
+        return keys, sides, span, clash, blocked_lines
+
+    # A line along the right through a row closed by an end beside its decision would
+    # cross that end: the end goes back into the column (at its place in the list:
+    # straight below its decision when written next), and everything is worked out again.
+    while True:
+        column, row, down, groups = arrange()
+        keys, sides, span, clash, blocked_lines = choose_sides(row, groups)
+        movable = [s for s in steps if s.side and row[incoming[s.id][0][0].id] in blocked_lines]
+        if not movable:
+            break
+        in_column.update(s.id for s in movable)
     count = 0
     for s in column:
         if numbered and not s.end:
@@ -217,19 +303,14 @@ def layout(src: Source, data: dict, fig: Figure, area) -> None:
             s.w = diamond_w  # one width for every decision, so the column's edges line up
 
     # Down the column; a labelled gap is tall enough for "はい" beside the arrow.
-    def down(s: Step):
-        if s.id not in row or row[s.id] + 1 >= len(column):
-            return None
-        below = column[row[s.id] + 1].id
-        return next(((target, word) for target, word in outgoing[s.id] if target == below), None)
-
     gap = t.em(1.0)
     labelled_gap = t.em(1.0) + small * 1.4
     y = 0.0
     for s in column:
         s.x, s.y = -s.w / 2, y
         edge = down(s)
-        y += s.h + (labelled_gap if edge and edge[1] else gap)
+        # Below an end nothing follows on: a wider gap, so the next step does not read as its continuation.
+        y += s.h + (labelled_gap if edge and edge[1] else gap * 2.4 if s.end else gap)
     for s in steps:
         if s.side:
             source, word = incoming[s.id][0]
@@ -249,8 +330,10 @@ def layout(src: Source, data: dict, fig: Figure, area) -> None:
                              style=style_of(s), bold=s.end or s is column[0] or s.highlight, id=f"_{s.id}")
 
     # Every edge: straight down to the step below, beside to an end of its own,
-    # or along a side of the column.
-    groups: dict[tuple, list] = {}  # (target, up or down) -> [(source, word)]
+    # or along a side of the column. Lines along one side must nest or keep apart;
+    # one that would cross another (or meet it on a row) goes to the other side.
+    # Loops back go left first, jumps ahead right; a row with an end beside it is
+    # closed on the right (choose_sides, above).
     for s in steps:
         for target_id, word in outgoing[s.id]:
             target = by_id[target_id]
@@ -261,59 +344,6 @@ def layout(src: Source, data: dict, fig: Figure, area) -> None:
             elif target.side:
                 fig.line(s.shape_id, target.shape_id, arrow=True, label=word, from_side="right", to_side="left",
                          font_size=round(small, 2) if word else None)
-            else:
-                groups.setdefault((target_id, "up" if row[target_id] < row[s.id] else "down"), []).append((s, word))
-
-    # Lines along one side must nest or keep apart; one that would cross another
-    # (or meet it on a row) goes to the other side. Loops back go left first,
-    # jumps ahead right; a row with an end beside it is closed on the right.
-    blocked_right = {row[incoming[s.id][0][0].id] for s in steps if s.side}
-
-    def span(key) -> tuple[int, int]:
-        rows = [row[key[0]]] + [row[src.id] for src, _ in groups[key]]
-        return min(rows), max(rows)
-
-    def clash(a, b) -> bool:
-        (a0, a1), (b0, b1) = a, b
-        if a1 < b0 or b1 < a0:
-            return False  # apart
-        if (a0 < b0 and b1 < a1) or (b0 < a0 and a1 < b1):
-            return False  # one inside the other
-        return True
-
-    keys = sorted(groups, key=lambda k: span(k)[1] - span(k)[0])
-
-    def natural(key) -> str:
-        return "left" if key[1] == "up" else "right"
-
-    def cost(sides: dict) -> tuple[int, int]:
-        """(crossings, lines off their natural side): the fewer the better, crossings first."""
-        crossings = 0
-        for n, a in enumerate(keys):
-            rows_used = {row[a[0]]} | {row[src.id] for src, _ in groups[a]}
-            if sides[a] == "right" and rows_used & blocked_right:
-                crossings += 1
-            for b in keys[n + 1:]:
-                if sides[a] == sides[b] and clash(span(a), span(b)):
-                    crossings += 1
-        return crossings, sum(1 for k in keys if sides[k] != natural(k))
-
-    if len(keys) <= 10:
-        import itertools
-
-        best = None
-        for choice in itertools.product(("left", "right"), repeat=len(keys)):
-            sides = dict(zip(keys, choice))
-            if best is None or cost(sides) < cost(best):
-                best = sides
-        sides = best or {}
-    else:  # too many to try every way: each on its natural side unless that crosses
-        sides = {}
-        for key in keys:
-            other = "right" if natural(key) == "left" else "left"
-            sides[key] = natural(key)
-            if any(sides.get(o) == natural(key) and clash(span(key), span(o)) for o in sides if o != key):
-                sides[key] = other
     placed: dict[str, list] = {"left": [k for k in keys if sides.get(k) == "left"], "right": [k for k in keys if sides.get(k) == "right"]}
 
     lane = t.em(0.9)
