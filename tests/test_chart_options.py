@@ -268,5 +268,17 @@ class OfficeColourTest(TempDirCase):
         self.assertIn("HIGHLIGHT_INDISTINCT", [w.code for w in result.warnings])
 
 
+class AxisFromZeroTest(unittest.TestCase):
+    def test_a_bar_cut_above_zero_is_warned_and_a_line_is_not(self):
+        from drawsmith.chart import parse
+
+        bar = {"type": "bar", "categories": ["A", "B", "C"], "series": [{"name": "x", "values": [95, 98, 100]}], "y_min": 90}
+        codes = [w.code for w in parse(json.dumps(bar), "棒.chart.json").warnings]
+        self.assertIn("AXIS_NOT_FROM_ZERO", codes)
+        line = dict(bar, type="line")
+        self.assertNotIn("AXIS_NOT_FROM_ZERO", [w.code for w in parse(json.dumps(line), "線.chart.json").warnings])
+        self.assertNotIn("AXIS_NOT_FROM_ZERO", [w.code for w in parse(json.dumps(dict(bar, y_min=0)), "棒.chart.json").warnings])
+
+
 if __name__ == "__main__":
     unittest.main()

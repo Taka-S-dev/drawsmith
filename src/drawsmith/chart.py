@@ -394,6 +394,17 @@ def _check(chart: Chart, file: str, at, series_lines: list[int]) -> None:
             )
         )
 
+    if chart.kind in ("bar", "stacked") and not chart.log and chart.y_min is not None and chart.y_min > 0:
+        # A bar shows its value by its length: cut at y_min, a bar of 98 looks twice one of 94.
+        chart.warnings.append(
+            Diagnostic(
+                file, at("y_min"),
+                f"棒グラフの値の軸が {_number(chart.y_min)} から始まっている。棒の長さが値に比例せず、差が実際より大きく見える。"
+                "y_min を外して 0 から描くか、差の変化を見せたいなら折れ線（line）にする",
+                "AXIS_NOT_FROM_ZERO",
+            )
+        )
+
     if chart.kind == "pie" and len(chart.categories) > MAX_SLICES:
         chart.warnings.append(
             Diagnostic(file, at("categories"), f"円グラフの切れが {len(chart.categories)} 個ある。{MAX_SLICES} 個までにまとめるか、棒グラフ（bar、horizontal）にする", "TOO_MANY_SLICES")
