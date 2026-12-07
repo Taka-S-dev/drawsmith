@@ -1112,7 +1112,7 @@ def _finish(result: Result, job: Job, staging: Path, staged_base: Path, outcome,
         result.errors.append(Diagnostic(str(job.src), None, f"描いた出力の名前がこの図のものでない（{stray[0].name}）", "INTERNAL"))
         return False
     engine_notes = [d for d in warnings if d.code in _NOTE_CODES]
-    warnings = [d for d in warnings if d.code not in _NOTE_CODES]
+    warnings = [d for d in warnings if d.code not in _NOTE_CODES] + _engine_layout_problems(job, outputs)
     measured = _measure_all(outputs)
     if "svg" not in job.formats:
         for path in [p for p in outputs if p.suffix.lower() == ".svg"]:
@@ -1179,6 +1179,37 @@ def _depends(src: Path, read: list) -> dict[str, str]:
 
 # Engine messages that are facts, not problems with the figure.
 _NOTE_CODES = {"SHOWN_OTHERWISE", "VALUES_ROUNDED", "PERCENT_AS_FRACTION", "LABELS_SKIPPED"}
+
+
+def _engine_layout_problems(job: Job, outputs: list[Path]) -> list[Diagnostic]:
+    """What a reader would see wrong in a figure Mermaid or Graphviz laid out: lines
+    through text, text on text, text cut off (svgcheck.py). The engines report none of it."""
+    if job.adapter is None or job.adapter.name not in ("mermaid", "graphviz"):
+        return []
+    from .svgcheck import problems
+
+    engine = job.adapter.name
+    kind = _mermaid_kind(job) if engine == "mermaid" else ""
+    if engine == "mermaid" and not kind.startswith(("flowchart", "graph", "stateDiagram", "sequenceDiagram")):
+        return []  # the kinds whose drawing is read here; others lay out their text differently
+    sequence = kind == "sequenceDiagram"
+    hints = {
+        ("graphviz", "TEXT_CLIPPED"): '（graph [pad="0.3"]; で周りに余白を足す）',
+        ("graphviz", "LINE_OVER_TEXT"): "（ラベルを短くするか、nodesep・ranksep で間を広げるか、rankdir で向きを変える）",
+        ("graphviz", "TEXT_OVERLAP"): "（ラベルを短くするか、nodesep・ranksep で間を広げる）",
+        ("mermaid", "TEXT_CLIPPED"): "（ラベルを短くするか、<br> で改行する）",
+        ("mermaid", "LINE_OVER_TEXT"): (
+            "（やりとりのラベルが、間にいる参加者の生存線にかかっている。やりとりする 2 者が隣り合うように participant の順を変えるか、"
+            'ラベルを短くする。隣どうしでかかるなら、1 行目の %%{init: {"sequence": {"actorMargin": 120}}}%% で間を広げる）' if sequence
+            else "（ラベルを短くするか、向き〈TD・LR〉を変えるか、図を分ける）"),
+        ("mermaid", "TEXT_OVERLAP"): "（ラベルを短くするか、<br> で改行するか、図を分ける）",
+    }
+    found: list[Diagnostic] = []
+    for path in outputs:
+        if path.suffix.lower() == ".svg" and path.is_file():
+            for code, message in problems(path.read_bytes(), engine, tuple(job.options.fonts) if job.options else ()):
+                found.append(Diagnostic(str(job.src), None, message + hints.get((engine, code), ""), code))
+    return found
 
 
 def _plain(d: Diagnostic) -> dict:
