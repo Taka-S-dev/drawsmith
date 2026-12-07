@@ -275,7 +275,7 @@ drawsmith はネットにつながずに描く（Mermaid のブラウザは通�
 ```
 drawsmith patterns            # 一覧
 drawsmith patterns lanes      # その見本の図の文字（写して中身を書き換える）
-drawsmith patterns --gallery 見本  # 全部の見本を描いて一覧のページで見る
+drawsmith patterns --gallery 見本  # 全部の見本を描いて一覧のページで見る（見本ごとの PNG も出るので、画像として読める）
 ```
 
 - **共通の項目**：`"font_size"` はスライドでの大きさ（pt、既定 18）。`"size": [15, 13]` は置く場所の大きさ（cm）で、

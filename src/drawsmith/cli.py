@@ -341,16 +341,23 @@ def _pattern_gallery(folder: Path, no_open: bool) -> int:
             return 1
         target.write_text(text, encoding="utf-8")
         sources.append(target)
+    from .environment import find_browser
+
+    # A PNG of each too, where a browser can draw one: an agent looks at pictures, not pages.
+    formats = ["svg", "png"] if find_browser() is not None else ["svg"]
     status = 0
-    images = []
-    for result in render_many(sources, formats=["svg"]):
+    images, pictures = [], []
+    for result in render_many(sources, formats=formats):
         for error in result.errors:
             print(f"エラー  {error}")
             status = 1
         images += [Path(p) for p in result.outputs if p.endswith(".svg")]
+        pictures += [Path(p) for p in result.outputs if p.endswith(".png")]
     out = (folder / GALLERY_NAME).resolve()
     build_gallery(images, out, title="パターンの見本")
     print(f"一覧  {out}")
+    for picture in pictures:
+        print(f"PNG  {picture}")
     if not no_open:
         _open(out)
     return status
