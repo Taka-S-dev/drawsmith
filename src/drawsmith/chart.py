@@ -1012,10 +1012,85 @@ def _line(ax, chart: Chart, colors) -> None:
             linewidth=1.5 if faded else 2.5 if chart.highlight else 2, label=series.name, zorder=2 if faded else 3,
         )
         if chart.shows_label(index):
-            for x, v in zip(positions, series.values):
+            for x, v, side in zip(positions, series.values, line_label_sides(chart, index)):
                 if v is not None:
-                    _over_marks(chart, ax.annotate(_value_text(chart, v), (x, v), textcoords="offset points", xytext=(0, 7), ha="center", fontsize=chart.font_pt - 2))
+                    offset, ha, va = _SIDE_PLACE[side]
+                    _over_marks(chart, ax.annotate(_value_text(chart, v), (x, v), textcoords="offset points", xytext=offset,
+                                                   ha=ha, va=va, fontsize=chart.font_pt - 2))
     ax.set_xticks(positions, chart.categories)
+
+
+# Where a line chart's value label sits beside its point, by Office's own names
+# (dLblPos): above, below, right, left. The picture places it the same way.
+_SIDE_PLACE = {"t": ((0, 7), "center", "bottom"), "b": ((0, -7), "center", "top"),
+               "r": ((7, 0), "left", "center"), "l": ((-7, 0), "right", "center")}
+_LABEL_GAP = 7.0  # points between the point and its label
+
+
+def line_label_sides(chart: Chart, index: int, office: bool = False) -> list[str | None]:
+    """Where each value label of a line goes so the line does not run through it:
+    the first of above, below, right, left (below first in a valley) that neither
+    line to a neighbouring point crosses, and never below the plot. Worked out from
+    the values on a plot of the picture's size, on the value axis each format draws:
+    the picture's spans the values; Office's (office=True) starts from 0 unless the
+    values lie close together, so its lines are flatter and its labels sit otherwise."""
+    values = chart.series[index].values
+    known = [v for s in chart.series for v in s.values if v is not None]
+    if not known:
+        return [None] * len(values)
+    low = chart.y_min if chart.y_min is not None else min(known)
+    high = chart.y_max if chart.y_max is not None else max(known)
+    if office and not chart.log:
+        # Office's automatic axis: from 0 when the values' spread is a sixth of the
+        # largest or more (all positive), to 0 likewise when all are negative.
+        if chart.y_min is None and min(known) >= 0 and max(known) - min(known) >= max(known) / 6:
+            low = 0.0
+        if chart.y_max is None and max(known) <= 0 and max(known) - min(known) >= -min(known) / 6:
+            high = 0.0
+    if chart.log and low > 0 and high > 0:
+        scale = lambda v: math.log10(v) if v and v > 0 else math.log10(low)  # noqa: E731
+        low, high = math.log10(low), math.log10(high)
+    else:
+        scale = lambda v: v  # noqa: E731
+    span = (high - low) or 1.0
+    step = PLOT_WIDTH_PT / max(1, len(values))
+
+    def at(i: int) -> tuple[float, float]:
+        return i * step, (scale(values[i]) - low) / span * PLOT_HEIGHT_PT
+
+    size = chart.font_pt - 2
+    sides: list[str | None] = []
+    for i, value in enumerate(values):
+        if value is None:
+            sides.append(None)
+            continue
+        x, y = at(i)
+        near = [at(j) for j in (i - 1, i + 1) if 0 <= j < len(values) and values[j] is not None]
+        w, h = len(_value_text(chart, value)) * size * 0.6, size * 1.2
+        boxes = {
+            "t": (x - w / 2, y + _LABEL_GAP, x + w / 2, y + _LABEL_GAP + h),
+            "b": (x - w / 2, y - _LABEL_GAP - h, x + w / 2, y - _LABEL_GAP),
+            "r": (x + _LABEL_GAP, y - h / 2, x + _LABEL_GAP + w, y + h / 2),
+            "l": (x - _LABEL_GAP - w, y - h / 2, x - _LABEL_GAP, y + h / 2),
+        }
+        valley = bool(near) and all(ny > y for _, ny in near)
+        order = ("b", "t", "r", "l") if valley else ("t", "b", "r", "l")
+        # Below the plot is the axis and its category names: a label is not put there.
+        floor = -0.05 * PLOT_HEIGHT_PT
+        crossed = {side: sum(_crosses((x, y), q, box) for q in near) + (2 if box[1] < floor else 0) for side, box in boxes.items()}
+        sides.append(min(order, key=lambda side: (crossed[side], order.index(side))))
+    return sides
+
+
+def _crosses(p: tuple[float, float], q: tuple[float, float], box: tuple[float, float, float, float]) -> bool:
+    """Whether the line from p to q runs through the box (sampled along its length)."""
+    x0, y0, x1, y1 = box
+    for k in range(1, 41):
+        t = k / 40
+        x, y = p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t
+        if x0 <= x <= x1 and y0 <= y <= y1:
+            return True
+    return False
 
 
 def _scatter(ax, chart: Chart, colors) -> None:
@@ -1292,6 +1367,24 @@ def _series_labels_pptx(native, chart: Chart) -> None:
         labels.number_format_is_linked = False
         if chart.kind == "line":
             labels.position = XL_LABEL_POSITION.ABOVE  # beside the point, the label sits on the line
+            from xml.sax.saxutils import quoteattr
+
+            for point, side in enumerate(line_label_sides(chart, index, office=True)):
+                if side in (None, "t"):
+                    continue
+                # Where the line would run through it above, as in the picture. A point's
+                # label replaces the series' settings, so it carries the number format too
+                # (and no text properties of its own, which would reset the chart's font).
+                element = series._element.get_or_add_dLbls().get_or_add_dLbl_for_point(point)
+                for child in list(element):
+                    if child.tag != qn("c:idx"):
+                        element.remove(child)
+                for part in (f'<c:numFmt {nsdecls("c")} formatCode={quoteattr(_excel_format(chart))} sourceLinked="0"/>',
+                             f'<c:dLblPos {nsdecls("c")} val="{side}"/>', f'<c:showLegendKey {nsdecls("c")} val="0"/>',
+                             f'<c:showVal {nsdecls("c")} val="1"/>', f'<c:showCatName {nsdecls("c")} val="0"/>',
+                             f'<c:showSerName {nsdecls("c")} val="0"/>', f'<c:showPercent {nsdecls("c")} val="0"/>',
+                             f'<c:showBubbleSize {nsdecls("c")} val="0"/>'):
+                    element.append(parse_xml(part))
         for category in sorted(c for s, c in chart.skipped if s == index):
             element = series._element.get_or_add_dLbls().get_or_add_dLbl_for_point(category)
             for child in list(element):
@@ -1588,6 +1681,10 @@ def _series_labels_xlsx(native, chart: Chart) -> None:
         if not chart.shows_label(index):
             continue
         hidden = [DataLabel(idx=c, showVal=False, **off) for s, c in sorted(chart.skipped) if s == index]
+        if chart.kind == "line":
+            # Each label where the picture puts it: off the line.
+            hidden += [DataLabel(idx=p, showVal=True, dLblPos=side, numFmt=_excel_format(chart), **off)
+                       for p, side in enumerate(line_label_sides(chart, index, office=True)) if side not in (None, "t")]
         labels = DataLabelList(dLbl=hidden, showVal=True, showLeaderLines=False, **off)
         labels.numFmt = _excel_format(chart)
         if chart.kind == "line":
