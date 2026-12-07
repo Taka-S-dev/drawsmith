@@ -161,16 +161,26 @@ def wrap(text: str, width: float, size: float) -> str:
             # Never narrower than the widest piece that is kept whole (a katakana
             # word, a compound): balancing must not break words.
             widest = max((text_width(a, size) for a in _ATOM.findall(paragraph) if not a.isspace()), default=0)
+            # Nor make the breaks worse: narrowing must not move a break from after a
+            # particle into the middle of a word (「4 月の締めか / ら新システム」).
+            quality = _break_quality(lines)
             low, high = max(width / (count + 1), min(widest, width)), width
             for _ in range(14):
                 mid = (low + high) / 2
-                if _greedy(paragraph, mid, size).count("\n") > count:
+                trial = _greedy(paragraph, mid, size)
+                if trial.count("\n") > count or _break_quality(trial) < quality:
                     low = mid
                 else:
                     high = mid
             lines = _greedy(paragraph, high, size)
         out.append(lines)
     return "\n".join(out)
+
+
+def _break_quality(lines: str) -> float:
+    """The worst of the places the text is broken at (see _score)."""
+    rows = lines.split("\n")
+    return min((_score(a.rstrip() or a, b.lstrip() or b) for a, b in zip(rows, rows[1:])), default=5.0)
 
 
 def _greedy(paragraph: str, width: float, size: float) -> str:

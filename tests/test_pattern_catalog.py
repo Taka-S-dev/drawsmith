@@ -282,6 +282,9 @@ class ReviewFindingsTest(unittest.TestCase):
         try:
             self.assertEqual(wrap("リリースする", 100, 24), "リリース\nする")
             self.assertEqual(wrap("ユーザーを管理する共通基盤", 200, 24), "ユーザーを\n管理する共通基盤")
+            # Evening the lines out does not move a break into the middle of a word.
+            self.assertEqual(wrap("4 月の締めから新システム", 150, 18), "4 月の締めから\n新システム")
+            self.assertEqual(wrap("過去 3 年分の仕訳を移す", 140, 18), "過去 3 年分の\n仕訳を移す")
             for text, width in (("④ レビューする", 110), ("Accepted 〜 Paid", 200), ("電話かメールで受ける", 140)):
                 for line in wrap(text, width, 24).split("\n")[1:]:
                     self.assertNotIn(line[0], "ーァィゥェォッャュョ、。）」")
