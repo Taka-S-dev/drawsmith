@@ -62,6 +62,7 @@ def _verify_markdown(source: Path, out_dir: Path | None, formats: list[str] | No
     report["parts"] = parts
     report["outputs"] = [o for part in parts for o in part["outputs"]]
     report["problems"] = [f"{Path(part['source']).name}: {p}" for part in parts for p in part["problems"]]
+    report["warnings"] = [f"{Path(part['source']).name}: {w}" for part in parts for w in part.get("warnings", [])]
     statuses = [part["status"] for part in parts]
     report["status"] = next((s for s in ("broken", "unrecorded", "stale") if s in statuses), "ok")
     report["ok"] = all(part["ok"] for part in parts)
@@ -144,6 +145,16 @@ def _verify_source(
     else:
         status = "ok"
     report["problems"] += [f"{Path(o['file']).name}: {p}" for o in report["outputs"] for p in o["problems"]]
+    # What the drawing was warned about when it was drawn (overlaps, overflow...):
+    # fresh and intact is not the same as readable. The --fit verdict is not among
+    # them: it depends on where the figure goes, given when it is drawn.
+    keys = {entry.get("key") for name, entry in entries if manifest.is_current(record, entry)}
+    seen: list[str] = []
+    for key in keys:
+        for warning in record.get("reports", {}).get(key, {}).get("warnings", []):
+            if isinstance(warning, dict) and warning.get("message") and warning["message"] not in seen:
+                seen.append(warning["message"])
+    report["warnings"] = seen
     report["status"] = status
     report["ok"] = status == "ok" and bool(report["outputs"])
     return report

@@ -97,6 +97,7 @@ def main(argv: list[str] | None = None) -> int:
     p_verify.add_argument("--out", type=Path, help="出力のフォルダ（描いたときに --out を付けたなら同じもの）")
     p_verify.add_argument("--format", help="この形式の出力だけを調べる（カンマ区切り。例: png,pptx）。頼んだ形式の出力がなければ問題にする")
     p_verify.add_argument("--json", action="store_true", help="結果を JSON で出す")
+    p_verify.add_argument("--strict", action="store_true", help="描いたときの注意（重なり、はみ出しなど）が残っていれば失敗にする")
 
     p_recover = sub.add_parser("recover", help="前の失敗で戻しきれていない出力を戻し、壊れた記録を直す")
     p_recover.add_argument("folders", nargs="+", type=Path, help="出力のフォルダ")
@@ -241,13 +242,21 @@ def _verify(args: argparse.Namespace) -> int:
 
     formats = [f.strip().lower() for f in args.format.split(",") if f.strip()] if args.format else None
     reports = [verify(f, args.out, formats=formats) for f in args.files]
+    if args.strict:
+        for report in reports:
+            if report.get("warnings"):
+                report["ok"] = False
     if args.json:
         print(json.dumps({"ok": all(r["ok"] for r in reports), "results": reports}, ensure_ascii=False, indent=2))
     else:
         for report in reports:
-            print(f"{'ok' if report['ok'] else 'NG'}  {report['source']}（{report['status']}）")
+            warned = report.get("warnings", [])
+            state = report["status"] + (f"、注意 {len(warned)} 件" if warned else "")
+            print(f"{'ok' if report['ok'] else 'NG'}  {report['source']}（{state}）")
             for problem in report["problems"]:
                 print(f"    {problem}")
+            for warning in warned:
+                print(f"    注意  {warning}")
     return 0 if all(r["ok"] for r in reports) else 1
 
 

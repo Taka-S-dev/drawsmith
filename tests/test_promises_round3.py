@@ -369,5 +369,33 @@ def _tiny_png() -> bytes:
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(b"\x00\x80")) + chunk(b"IEND", b"")
 
 
+class VerifyWarningsTest(TempDirCase):
+    """Fresh and intact is not readable: verify says what the drawing was warned
+    about when it was drawn, and --strict fails on it."""
+
+    def test_warnings_drawn_with_come_back_and_strict_fails(self):
+        import contextlib
+        import io
+
+        from drawsmith.cli import main
+
+        crowded = json.dumps({"items": [{"id": "a", "type": "rect", "x": 0, "y": 0, "w": 60, "text": "とても長い文字が箱からはみ出す"}]}, ensure_ascii=False)
+        src = self.write("図.shapes.json", crowded)
+        self.assertTrue(render(src, formats=["svg"]).warnings)
+        report = verify(src)
+        self.assertTrue(report["ok"])
+        self.assertEqual(len(report["warnings"]), 1)
+        self.assertIn("はみ出す", report["warnings"][0])
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(main(["verify", str(src)]), 0)
+            self.assertEqual(main(["verify", str(src), "--strict"]), 1)
+        self.assertIn("注意 1 件", out.getvalue())
+
+    def test_a_clean_drawing_has_none(self):
+        src = self.write("箱.shapes.json", box("受付"))
+        render(src, formats=["svg"])
+        self.assertEqual(verify(src)["warnings"], [])
+
+
 if __name__ == "__main__":
     unittest.main()
