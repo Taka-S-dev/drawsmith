@@ -50,7 +50,7 @@ ITEM_KEYS = {
     "frame": _COMMON_KEYS | {"contains", "label", "padding", "dashed", "x", "y", "w", "h", "bold"},
     "path": _COMMON_KEYS | {"points", "d", "smooth", "closed", "width", "dashed"},
 }
-TOP_KEYS = {"items", "font_size", "canvas", "size"}
+TOP_KEYS = {"items", "font_size", "canvas", "size", "alt"}
 CANVAS_KEYS = {"width", "height", "padding", "background"}
 
 
@@ -169,6 +169,7 @@ class Drawing:
     # Everything as laid out, for other writers (.pptx): see build().
     layout: dict = field(default_factory=dict)
     drawio_warnings: list[Diagnostic] = field(default_factory=list)
+    alt: str = ""  # the figure in words, for a screen reader: the SVG's <title>, the slide group's alt text
 
 
 # ---------------------------------------------------------------- text sizes
@@ -276,6 +277,7 @@ def _build(text: str, file: str, theme: str, fonts: tuple[str, ...], deck, mode:
         raise ShapesError([Diagnostic(file, e.lineno, f"JSON として読めない: {e.msg}")]) from None
     pattern_warnings: list[Diagnostic] = []
     pattern_lines = None
+    pattern_name = data.get("pattern") if isinstance(data, dict) else None
     if isinstance(data, dict) and "pattern" in data:
         # A pattern is laid out into ordinary items, which are then checked and drawn like any others.
         from .patterns import PatternError, expand
@@ -309,6 +311,8 @@ def _build(text: str, file: str, theme: str, fonts: tuple[str, ...], deck, mode:
             )
     if "font_size" in data and not _positive(data["font_size"]):
         top_errors.append(Diagnostic(file, None, "font_size は 0 より大きい数にする"))
+    if "alt" in data and not (isinstance(data["alt"], str) and data["alt"].strip()):
+        top_errors.append(Diagnostic(file, None, "alt は図を言葉で言った文字にする（読み上げや、Office の代替テキストになる）", "BAD_VALUE"))
     if "size" in data and not (
         isinstance(data["size"], list) and len(data["size"]) == 2 and all(_positive(v) and v <= 100 for v in data["size"])
     ):
@@ -810,12 +814,18 @@ def _build(text: str, file: str, theme: str, fonts: tuple[str, ...], deck, mode:
 
     background = canvas.get("background", "#FFFFFF")
     defs = "".join(_marker_defs(c) for c in sorted(markers))
+    alt = data["alt"].strip() if isinstance(data.get("alt"), str) else describe(items, pattern_name)
+    # Japanese text drawn with Japanese glyph shapes (without it, a pan-CJK font may pick Chinese ones).
+    written = data["alt"] if isinstance(data.get("alt"), str) else ""
+    lang = ' xml:lang="ja" lang="ja"' if any(is_japanese(ch) for ch in written + "".join(_words(items))) else ""
     # With a size, the width and height are centimetres: Office places it at that size.
     size_attrs = f'width="{physical[0]:g}cm" height="{physical[1]:g}cm"' if physical is not None else f'width="{vw:.0f}" height="{vh:.0f}"'
     svg = (
         '<?xml version="1.0" encoding="UTF-8"?>\n'
         f'<svg xmlns="http://www.w3.org/2000/svg" {size_attrs} '
-        f'viewBox="{vx:.1f} {vy:.1f} {vw:.1f} {vh:.1f}" font-family="{escape(font_family)}">\n'
+        f'viewBox="{vx:.1f} {vy:.1f} {vw:.1f} {vh:.1f}" font-family="{escape(font_family)}"{lang} '
+        'role="img" aria-labelledby="drawsmith-alt">\n'
+        f'<title id="drawsmith-alt">{escape(alt)}</title>\n'
         f"<defs>{defs}</defs>\n"
         f'<rect x="{vx:.1f}" y="{vy:.1f}" width="{vw:.1f}" height="{vh:.1f}" fill="{_color(background)}"/>\n'
         + "\n".join(back + middle + front)
@@ -829,7 +839,54 @@ def _build(text: str, file: str, theme: str, fonts: tuple[str, ...], deck, mode:
         drawio=cells.document(vx, vy, vw, vh, _color(background)),
         layout={**layout, "view": (vx, vy, vw, vh), "placed": physical is not None, "pattern": pattern_lines is not None},
         drawio_warnings=drawio_warnings,
+        alt=alt,
     )
+
+
+ALT_LIMIT = 250  # about what a screen reader user hears out before skipping on
+
+
+def is_japanese(ch: str) -> bool:
+    return "\u3040" <= ch <= "\u30ff" or "\u4e00" <= ch <= "\u9fff" or "\uff00" <= ch <= "\uffef"  # kana, kanji, full-width forms
+
+
+def _words(items: list[dict]) -> list[str]:
+    """What the figure says, once each, in the order it was written."""
+    words: list[str] = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        line = item.get("type") in ("arrow", "line")
+        value = item.get("label") if line or item.get("type") == "frame" else item.get("text")
+        if line and isinstance(value, str) and len(value.strip()) <= 3:
+            continue  # はい・いいえ, OK: how two boxes connect, not what the figure says
+        if isinstance(value, str) and value.strip():
+            word = " ".join(value.split())
+            if word not in words:
+                words.append(word)
+    return words
+
+
+def describe(items: list[dict], pattern: str | None = None) -> str:
+    """The figure in words, from what it says, in the order it was written (a pattern
+    writes its steps in order): box and free text, the labels of lines, the headings
+    of frames. Long figures end with how many more there are."""
+    words = _words(items)
+    head = "図"
+    if pattern:
+        from .patterns.catalog import PURPOSE
+
+        purpose = PURPOSE.get(pattern, "")
+        head = f"図（{purpose.split('（')[0]}）" if purpose else "図"
+    shown: list[str] = []
+    for word in words:
+        if len("、".join(shown + [word])) > ALT_LIMIT:
+            break
+        shown.append(word)
+    rest = len(words) - len(shown)
+    if not shown:
+        return head
+    return f"{head}：{'、'.join(shown)}" + (f"、ほか {rest} 個" if rest else "")
 
 
 # ---------------------------------------------------------------- pieces

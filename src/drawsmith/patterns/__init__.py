@@ -14,7 +14,7 @@ from ..core import Diagnostic
 from .base import DEFAULT_PT, MAX_PT, READ_PT, MIN_PT, PX_PER_PT, Figure, PatternError, Source, Tokens, did_you_mean
 
 PX_PER_CM = 96 / 2.54
-COMMON_KEYS = {"pattern", "font_size", "size"}
+COMMON_KEYS = {"pattern", "font_size", "size", "alt"}
 # The list a pattern lays out one after another: when the figure does not fit its
 # size, the first so many of these that do fit are where to split it in two.
 # (A cycle, a hub, a tree, a matrix, side-by-side columns and lanes are one whole.)
@@ -94,6 +94,8 @@ def expand(data: dict, text: str, file: str, mode: str = "present") -> tuple[dic
         out = {"items": figure.items, "font_size": round(tokens.body, 2), "size": list(size)}
     else:
         out = {"items": figure.items, "font_size": round(tokens.body, 2), "canvas": {"padding": round(tokens.em(0.6), 2)}}
+    if "alt" in data:
+        out["alt"] = data["alt"]  # checked with the drawing's other top-level keys
     lines = list(figure.source_lines)
     lines += [None] * (len(figure.items) - len(lines))
     return out, figure.warnings, lines

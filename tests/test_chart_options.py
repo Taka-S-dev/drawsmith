@@ -107,7 +107,8 @@ class PictureTest(TempDirCase):
                 self.assertTrue(result.ok, result.errors)
                 self.assertEqual([w.code for w in result.warnings], [])
                 svg = (self.dir / f"{place}.svg").read_text(encoding="utf-8")
-                self.assertEqual("名古屋" in svg, place != "none")
+                drawn = re.sub(r"<title id=\"drawsmith-alt\">[^<]*</title>", "", svg)  # the words for a screen reader name every series
+                self.assertEqual("名古屋" in drawn, place != "none")
 
 
 @unittest.skipIf(ChartAdapter().missing() or not HAVE_OFFICE, "matplotlib か python-pptx・openpyxl がない")

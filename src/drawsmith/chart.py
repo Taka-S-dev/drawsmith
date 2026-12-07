@@ -97,6 +97,7 @@ class Chart:
     skipped: set[tuple[int, int]] = field(default_factory=set)  # (series, category) too thin for its label
     highlight: list[int] = field(default_factory=list)  # series in colour; the others grey
     legend: str = "auto"
+    alt: str = ""  # the chart in words, as written ("alt"); empty: described from the data (describe())
 
     def shows_label(self, series: int, category: int | None = None) -> bool:
         return series in self.labeled and (series, category) not in self.skipped
@@ -123,7 +124,7 @@ def parse(text: str, file: str) -> Chart:
     def err(line: int | None, message: str, code: str | None = None) -> None:
         errors.append(Diagnostic(file, line, message, code))
 
-    known = {"type", "title", "categories", "series", "x_label", "y_label", "horizontal", "log", "labels", "y_min", "y_max", "marks", "number", "font_size", "highlight", "legend"}
+    known = {"type", "title", "categories", "series", "x_label", "y_label", "horizontal", "log", "labels", "y_min", "y_max", "marks", "number", "font_size", "highlight", "legend", "alt"}
     for key in data:
         if key not in known:
             err(at(key), f"知らない項目「{key}」{_did_you_mean(key, known)}", "UNKNOWN_KEY")
@@ -296,13 +297,18 @@ def parse(text: str, file: str) -> Chart:
         err(at("legend"), "円グラフは切れに名前を書くので、legend は使わない")
         legend = "auto"
 
+    alt = data.get("alt", "")
+    if "alt" in data and not (isinstance(alt, str) and alt.strip()):
+        err(at("alt"), "alt はグラフを言葉で言った文字にする（読み上げや、Office の代替テキストになる）", "BAD_VALUE")
+        alt = ""
+
     if errors:
         raise ChartError(errors)
 
     chart = Chart(
         kind, texts["title"], categories, series, texts["x_label"], texts["y_label"],
         **flags, labels=bool(labeled), **bounds, marks=marks, decimals=decimals, percent=percent, font_pt=float(font_pt),
-        labeled=labeled, highlight=highlight, legend=legend,
+        labeled=labeled, highlight=highlight, legend=legend, alt=alt.strip(),
     )
     _check(chart, file, at, series_lines)
     _decide_number_style(chart, file, at)
@@ -499,6 +505,62 @@ def _formatted(chart: Chart, value: float, scaled: bool = False) -> str:
     return text + ("%" if chart.percent else "")
 
 
+KIND_WORDS = {"bar": "棒グラフ", "line": "折れ線グラフ", "stacked": "積み上げ棒グラフ", "pie": "円グラフ", "scatter": "散布図"}
+ALT_LIMIT = 250  # about what a screen reader user hears out before skipping on
+
+
+def describe(chart: Chart) -> str:
+    """The chart in words, for a screen reader and Office's alt text: what it shows
+    and, for each series, where it is highest and lowest (a pie: each slice's share).
+    The "alt" written in the source wins."""
+    if chart.alt:
+        return chart.alt
+    head = [chart.title] if chart.title else []
+    kind = KIND_WORDS[chart.kind]
+    if chart.kind == "scatter":
+        count = sum(len(s.points) for s in chart.series)
+        axes = "と".join(t for t in (chart.x_label, chart.y_label) if t)
+        names = "、".join(s.name for s in chart.series if s.name)
+        body = [f"{kind}：{axes + 'の関係、' if axes else ''}{names + 'の' if names else ''}{count} 点"]
+    else:
+        cats = chart.categories
+        if chart.kind == "pie":
+            values = chart.series[0].values
+            total = sum(v for v in values if v)
+            shares = "、".join(f"{c} {v / total:.0%}" for c, v in zip(cats, values) if v is not None) if total else "、".join(cats)
+            body = [f"{kind}：{shares}"]
+        else:
+            what = "、".join(cats) if len(cats) <= 8 else f"{cats[0]}〜{cats[-1]}（{len(cats)} 項目）"
+            body = [f"{kind}：{what}{'の' + chart.y_label if chart.y_label else ''}"]
+            for s in chart.series:
+                pairs = [(v, c) for c, v in zip(cats, s.values) if v is not None]
+                if not pairs:
+                    continue
+                high, low = max(pairs), min(pairs)
+                name = f"{s.name}は" if s.name and len(chart.series) > 1 else ""
+                body.append(f"{name}最大が{high[1]}の {_formatted(chart, high[0])}、最小が{low[1]}の {_formatted(chart, low[0])}")
+    text = "。".join(head + body)
+    return text if len(text) <= ALT_LIMIT else text[: ALT_LIMIT - 1] + "…"
+
+
+def _with_alt_svg(svg: str, alt: str, text: str = "") -> str:
+    """The picture's SVG with the chart in words: a <title> a screen reader reads,
+    and the language of the text, so Japanese is drawn with Japanese glyph shapes."""
+    from xml.sax.saxutils import escape
+
+    from .shapes import is_japanese
+
+    japanese = any(is_japanese(ch) for ch in alt + text)
+    attrs = ' role="img" aria-labelledby="drawsmith-alt"' + (' xml:lang="ja" lang="ja"' if japanese else "")
+    match = re.search(r"<svg\b[^>]*>", svg)
+    if match is None:
+        return svg
+    tag = match.group(0)
+    opened = tag[:-1] + attrs + ">"
+    title = f'\n<title id="drawsmith-alt">{escape(alt)}</title>'
+    return svg[: match.start()] + opened + title + svg[match.end():]
+
+
 def _number(value: float) -> str:
     if float(value).is_integer() and abs(value) < 1e15:
         return f"{int(value):,}"
@@ -593,6 +655,8 @@ def draw(
             if fmt in formats:
                 path = out_base.parent / f"{out_base.name}.{fmt}"
                 fig.savefig(path, format=fmt, dpi=PNG_DPI * png_scale if fmt == "png" else PNG_DPI)
+                if fmt == "svg":
+                    path.write_text(_with_alt_svg(path.read_text(encoding="utf-8"), describe(chart), " ".join([chart.title, chart.x_label, chart.y_label, *chart.categories, *(s.name for s in chart.series)])), encoding="utf-8")
                 outputs.append(path)
     notes = [
         ("MARK_CROWDED", f"印「{label}」の見出しを、ほかの文字や線にかからない場所に置けなかった（見出しを短くするか、値のラベルを外す）")
@@ -1011,6 +1075,7 @@ def write_pptx(chart: Chart, path: Path, title: str, template: str | None, theme
     kind, data = _pptx_data(chart)
     frame = slide.shapes.add_chart(kind, Emu(MARGIN), Emu(MARGIN), Emu(width - 2 * MARGIN), Emu(height - 2 * MARGIN), data)
     frame.name = f"グラフ: {title}"
+    frame._element.nvGraphicFramePr.cNvPr.set("descr", describe(chart))  # alt text: Office's checker asks for it
     native = frame.chart
     # Readable on a slide (14 pt for the picture's 12), and larger with font_size;
     # the font itself is the deck's.
@@ -1489,6 +1554,28 @@ def write_xlsx(chart: Chart, path: Path, title: str, theme: str, deck_colors: di
     sheet.add_chart(native, sheet.cell(1, used + 2).coordinate)
     book.properties.title = title
     book.save(str(path))
+    _alt_text_xlsx(path, describe(chart))
+
+
+def _alt_text_xlsx(path: Path, alt: str) -> None:
+    """Write the chart's alt text into the saved workbook: openpyxl cannot, so the
+    drawing part that places the chart gets it on its (only) shape."""
+    import shutil
+    import tempfile
+    import zipfile
+    from xml.sax.saxutils import quoteattr
+
+    with tempfile.TemporaryDirectory(prefix="drawsmith-", ignore_cleanup_errors=True) as tmp:
+        copy = Path(tmp) / "book.xlsx"
+        with zipfile.ZipFile(path) as zin, zipfile.ZipFile(copy, "w", zipfile.ZIP_DEFLATED) as zout:
+            for item in zin.infolist():
+                data = zin.read(item.filename)
+                if re.fullmatch(r"xl/drawings/drawing\d+\.xml", item.filename):
+                    text = data.decode("utf-8")
+                    text = re.sub(r"(<(?:xdr:)?cNvPr\b(?![^>]*\bdescr=)[^>]*?)(/?>)", lambda m: f"{m.group(1)} descr={quoteattr(alt)}{m.group(2)}", text, count=1)
+                    data = text.encode("utf-8")
+                zout.writestr(item, data)
+        shutil.copyfile(copy, path)
 
 
 def _series_labels_xlsx(native, chart: Chart) -> None:

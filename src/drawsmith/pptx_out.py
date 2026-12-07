@@ -45,6 +45,7 @@ def write(drawing, path: Path, title: str, template: str | None = None) -> float
     area = _content_area(prs) if template else None
     writer = _Writer(drawing.layout, title, width, height, area)
     writer.template = template
+    writer.alt = getattr(drawing, "alt", "")
     writer.save(prs, path)
     return writer.scale
 
@@ -82,6 +83,7 @@ def _from_template(deck: Path):
 
 class _Writer:
     template: str | None = None  # the deck the slide is made from, when there is one
+    alt: str = ""  # the figure in words: the group's alt text
 
     def __init__(self, layout: dict, title: str, slide_w: int = SLIDE_W, slide_h: int = SLIDE_H, area=None):
         self.layout = layout
@@ -250,6 +252,10 @@ class _Writer:
             placeholder._element.getparent().remove(placeholder._element)
         group = slide.shapes.add_group_shape()
         group.name = f"図: {self.title}"
+        if self.alt:
+            # Alt text on the group: a screen reader reads the figure as one picture, and
+            # Office's accessibility checker does not report it as missing.
+            group._element.nvGrpSpPr.cNvPr.set("descr", self.alt)
         shapes = group.shapes
         roles = self._roles()
 
