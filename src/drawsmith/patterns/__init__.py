@@ -128,16 +128,35 @@ def _ways_to_fit(module, name: str, data: dict, text: str, file: str, pt: float,
     smaller = next((p for p in range(math.ceil(pt) - 1, int(MIN_PT) - 1, -1) if _fits(module, data, text, file, p, size)), None)
     if smaller is not None:
         ways.append(f"font_size を {smaller} にすれば収まる")
-    key = SPLIT_KEYS.get(name)
-    entries = data.get(key) if key else None
-    if isinstance(entries, list) and len(entries) > 2:
-        cut = getattr(module, "first_part", None) or (lambda d, n: {**d, key: d[key][:n]})
-        # Two or more to a figure: one step a slide is not a way to split.
-        first = next((n for n in range(len(entries) - 1, 1, -1) if _fits(module, cut(data, n), text, file, pt, size)), None)
-        if first is not None:
-            ways.append(f"分けるなら、{key} の最初の {first} 個までがこの大きさの 1 枚に収まる")
+    split = _first_that_fit(module, name, data, text, file, pt, size)
+    if split is not None:
+        ways.append(f"分けるなら、{split[0]} の最初の {split[1]} 個までがこの大きさの 1 枚に収まる")
     ways.append("size を大きくする" if ways else "font_size を小さくするか、size を大きくするか、図を分ける")
     return "。".join(ways[:-1] + [("または " if len(ways) > 1 else "") + ways[-1]])
+
+
+def _first_that_fit(module, name: str, data: dict, text: str, file: str, pt: float, size: list) -> tuple[str, int] | None:
+    """(the list, how many of its first entries fit the size at this text size), laid
+    out to see; None for a pattern that is one whole, or when not even two fit."""
+    key = SPLIT_KEYS.get(name)
+    entries = data.get(key) if key else None
+    if not (isinstance(entries, list) and len(entries) > 2):
+        return None
+    cut = getattr(module, "first_part", None) or (lambda d, n: {**d, key: d[key][:n]})
+    # Two or more to a figure: one step a slide is not a way to split.
+    first = next((n for n in range(len(entries) - 1, 1, -1) if _fits(module, cut(data, n), text, file, pt, size)), None)
+    return (key, first) if first is not None else None
+
+
+def split_point(data: dict, text: str, file: str, pt: float, size_cm: tuple[float, float]) -> tuple[str, int] | None:
+    """Where to split a pattern so its first part has its text at pt in an area of
+    size_cm (a slide's, a page's): (the list, how many of its first entries), or None.
+    A pattern's text grows with the whole figure, so a larger font_size cannot make it
+    larger once fitted: splitting can."""
+    module = _modules().get(data.get("pattern"))
+    if module is None:
+        return None
+    return _first_that_fit(module, data["pattern"], data, text, file, pt, list(size_cm))
 
 
 def _bounds(items: list, tokens: Tokens) -> tuple[float, float, float, float]:
@@ -180,4 +199,4 @@ def _shift(items: list, dx: float, dy: float) -> None:
             item["points"] = [[round(p[0] + dx, 2), round(p[1] + dy, 2)] for p in item["points"]]
 
 
-__all__ = ["expand", "names", "PatternError", "PX_PER_PT"]
+__all__ = ["expand", "names", "split_point", "PatternError", "PX_PER_PT"]

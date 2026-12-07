@@ -118,14 +118,33 @@ class MinPtTest(TempDirCase):
 
 @unittest.skipIf(MermaidAdapter().missing(), "Mermaid がない")
 class MermaidTextTest(TempDirCase):
+    def test_advice_follows_the_kind_and_the_way_it_runs_now(self):
+        # A flowchart already TD is not told to be TD; a state diagram turns with
+        # "direction", not "flowchart"; past 20 boxes, splitting comes first.
+        wide = "flowchart TD\n  A[受付] --> " + " & ".join(f"B{i}[窓口 {i}]" for i in range(12)) + "\n"
+        states = "stateDiagram-v2\n  direction LR\n  " + "\n  ".join(f"S{i} --> S{i + 1}: 進む" for i in range(14)) + "\n"
+        crowd = "flowchart LR\n  " + "\n  ".join(f"N{i}[箱 {i}] --> N{i + 1}[箱 {i + 1}]" for i in range(24)) + "\n"
+        for name, text, wanted, unwanted in (
+            ("広い.mmd", wide, "縦に並べても横に広い", "flowchart TD）"),
+            ("状態.mmd", states, "direction TB", "flowchart"),
+            ("多い.mmd", crowd, "箱が 25 個ほどある", None),
+        ):
+            with self.subTest(name):
+                src = self.write(name, text)
+                result = render(src, formats=["svg"], fit="slide", min_pt=18)
+                [warning] = [w for w in result.warnings if w.code == "TEXT_TOO_SMALL"]
+                self.assertIn(wanted, warning.message)
+                if unwanted:
+                    self.assertNotIn(unwanted, warning.message)
+
     def test_a_sequence_diagram_is_not_told_to_turn_sideways(self):
         src = self.write("順番.mmd", SEQUENCE)
         result = render(src, formats=["svg"], fit="slide", min_pt=18)
         [warning] = [w for w in result.warnings if w.code == "TEXT_TOO_SMALL"]
         self.assertNotIn("LR", warning.message)
-        self.assertIn('%%{init: {"fontSize":', warning.message)
-        # Larger text, then splitting: redrawing it by hand in shapes is not advice for size.
-        self.assertIn("図を分ける", warning.message)
+        # Its height grows with the messages: told how many to a figure, from the first drawing.
+        self.assertRegex(warning.message, r"やりとりが \d+ 個ある。18 pt にするには、やりとりの場面ごとに、1 枚に \d+ 個ほどずつに分ける")
+        # Redrawing it by hand in shapes is not advice for size.
         self.assertNotIn(".shapes.json", warning.message)
 
     @unittest.skipIf(not HAVE_PPTX, "python-pptx がない")

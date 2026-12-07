@@ -366,14 +366,21 @@ class CommandTest(TempDirCase):
 
 
 class AdviceTest(TempDirCase):
-    def test_a_pattern_is_advised_from_its_own_18_pt(self):
+    def test_a_pattern_is_told_where_to_split_not_a_larger_font_size(self):
+        # A pattern's text grows with the whole figure: a larger font_size is the same
+        # size once fitted. The split it names is right: its first part reaches 18 pt.
+        from drawsmith.patterns import flow
+
         source = example("flow")
+        source["steps"] = source["steps"] + [{"text": f"後の手順 {i}"} for i in range(1, 7)]
         src = self.write("流れ.shapes.json", json.dumps(source, ensure_ascii=False))
         result = render(src, formats=["svg"], fit="slide", min_pt=18)
         [warning] = [w for w in result.warnings if w.code == "TEXT_TOO_SMALL"]
-        size = int(re.search(r'"font_size" を (\d+)', warning.message).group(1))
-        self.assertGreater(size, 18)
-        self.assertNotIn("並べ直す", warning.message)
+        self.assertNotIn('"font_size" を', warning.message)
+        first = int(re.search(r"steps の最初の (\d+) 個まで", warning.message).group(1))
+        part = self.write("前半.shapes.json", json.dumps(flow.first_part(source, first), ensure_ascii=False))
+        fitted = render(part, formats=["svg"], fit="slide", min_pt=18)
+        self.assertEqual([w.code for w in fitted.warnings if w.code == "TEXT_TOO_SMALL"], [], fitted.fit)
 
 
 if __name__ == "__main__":

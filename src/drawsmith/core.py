@@ -892,14 +892,12 @@ def _advice(job: Job, entry: dict, fit: str, history: list | None = None) -> str
         wanted = max(wanted, math.ceil(current) + 1)  # never a smaller size than the one set now
     size = wanted or "大きい値"
 
+    if engine == "shapes" and _is_pattern(job, placed=False):
+        return _pattern_advice(job, "slide" if kind == "pptx" else fit, target)
     if kind == "pptx":
         return f"文字を大きくする：一番外の \"font_size\" を {size} にする{ceiling_note}か、図を分ける"
     if engine == "mermaid":
-        size_line = f'1 行目の %%{{init: {{"fontSize": {size}}}}}%% で文字を大きくする{ceiling_note}'
-        if _mermaid_kind(job) == "sequenceDiagram":
-            return f"シーケンス図は縦に伸びる形で、横には並べられない。{size_line}か、やりとりの場面ごとに図を分ける"
-        turn = "縦に並べる（flowchart TD）" if limited == "width" else "横に並べる（flowchart LR）"
-        return f"{turn}か、{size_line}か、図を分ける"
+        return _mermaid_advice(job, body, limited, target, f'1 行目の %%{{init: {{"fontSize": {size}}}}}%% で文字を大きくする{ceiling_note}')
     if engine == "graphviz":
         turn = "rankdir=TB" if limited == "width" else "rankdir=LR"
         return f"{turn} で向きを変えるか、node [fontsize={size}]; で文字を大きくする{ceiling_note}か、図を分ける"
@@ -919,12 +917,105 @@ def _advice(job: Job, entry: dict, fit: str, history: list | None = None) -> str
     return None
 
 
-def _is_pattern(job: Job) -> bool:
+def _is_pattern(job: Job, placed: bool | None = None) -> bool:
+    """Whether the source is a pattern (and, with placed, whether it sets its own "size")."""
     try:
         data = json.loads(job.src.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return False
-    return isinstance(data, dict) and "pattern" in data
+    if not (isinstance(data, dict) and "pattern" in data):
+        return False
+    return placed is None or ("size" in data) == placed
+
+
+def _pattern_advice(job: Job, destination: str, target: float) -> str:
+    """A pattern fitted to a page or slide: its text grows with the whole figure, so a
+    larger font_size gives the same size once fitted. Where to split it is worked out
+    by laying out its first steps at the size wanted, in the destination's area."""
+    from .fit import DESTINATIONS
+    from .patterns import split_point
+
+    place = DESTINATIONS[destination]
+    same = "パターンは、文字を大きくすると図ごと大きくなり、収めると同じ大きさに戻る（font_size では大きくならない）。"
+    try:
+        text = job.src.read_text(encoding="utf-8")
+        split = split_point(json.loads(text), text, str(job.src), target, (place.width_cm, place.height_cm))
+    except (OSError, ValueError):
+        split = None
+    if split is None:
+        return same + "項目を減らすか、図を分ける"
+    key, first = split
+    return same + f"図を分ける：{key} の最初の {first} 個までなら、{place.label}に {target:g} pt で収まる（残りは次の図へ）"
+
+
+_MERMAID_ARROW = re.compile(r"\s*(?:<?[-=.]{2,}[>xo]?|--[^-]*?-->|==[^=]*?==>)\s*(?:\|[^|]*\|)?\s*")
+_MERMAID_NODE = re.compile(r"^([A-Za-z_\u3040-\u30ff\u4e00-\u9fff][\w\u3040-\u30ff\u4e00-\u9fff]*)")
+_SEQUENCE_MESSAGE = re.compile(r"^\s*[^\s:]+?\s*(?:-{1,2}>>|-{1,2}>|-{1,2}[x)]|<<-{1,2}>>)\s*[+-]?[^:]+:")
+
+
+def _mermaid_lines(job: Job) -> list[str]:
+    try:
+        return job.src.read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeDecodeError):
+        return []
+
+
+def _mermaid_direction(job: Job) -> str:
+    """The direction a flowchart or state diagram declares (TB when it says none)."""
+    lines = [line.strip() for line in _mermaid_lines(job) if line.strip() and not line.strip().startswith("%%")]
+    head = next((line.split() for line in lines if line.split()[0] in ("flowchart", "graph")), None)
+    if head:
+        return head[1].upper() if len(head) > 1 else "TB"
+    found = next((line.split()[1].upper() for line in lines if line.startswith("direction ") and len(line.split()) > 1), "TB")
+    return "TB" if found == "TD" else found
+
+
+def _mermaid_nodes(job: Job) -> int:
+    """About how many boxes a flowchart or state diagram has: the names on either side of its lines."""
+    names = set()
+    for line in _mermaid_lines(job):
+        text = line.strip()
+        if not text or text.startswith(("%%", "flowchart", "graph", "stateDiagram", "subgraph", "end", "classDef", "class ", "style ", "direction", "linkStyle", "note", "click")):
+            continue
+        for part in _MERMAID_ARROW.split(text):
+            match = _MERMAID_NODE.match(part.strip().removeprefix("[*]").strip() or "")
+            if match:
+                names.add(match.group(1))
+    return len(names)
+
+
+def _mermaid_advice(job: Job, body: float | None, limited: str | None, target: float, size_line: str) -> str:
+    """How to make a Mermaid figure's text larger, for its kind and the way it runs now."""
+    kind = _mermaid_kind(job)
+    if kind == "sequenceDiagram":
+        count = sum(1 for line in _mermaid_lines(job) if _SEQUENCE_MESSAGE.match(line))
+        split = ""
+        if count >= 2 and body and target > body and limited == "height":
+            # The height grows with the messages: so many to a figure reach the size.
+            per = int(count * body / target)
+            if 1 <= per < count:
+                split = (f"やりとりが {count} 個ある。{target:g} pt にするには、やりとりの場面ごとに、1 枚に {per} 個ほどずつに分ける"
+                         "（文字を大きくしても図が縦に伸びて縮むので、届きにくい）")
+        if split:
+            return f"シーケンス図は縦に伸びる形で、横には並べられない。{split}"
+        return f"シーケンス図は縦に伸びる形で、横には並べられない。{size_line}か、やりとりの場面ごとに図を分ける"
+    nodes = _mermaid_nodes(job) if kind.startswith(("flowchart", "graph", "stateDiagram")) else 0
+    crowd = f"箱が {nodes} 個ほどある。20 を超えたら全体の図と部分の図に分けるか、Graphviz で段に折り返す（rank=same）。" if nodes > 20 else ""
+    direction = _mermaid_direction(job)
+    lying = direction in ("LR", "RL")
+    if kind in ("flowchart", "graph"):
+        if limited == "width":
+            turn = "縦に並べる（flowchart TD）" if lying else "縦に並べても横に広いので、横に並ぶ箱（分かれ道）を減らす"
+        else:
+            turn = "横に並べる（flowchart LR）" if not lying else "横に並べても縦に長いので、縦に並ぶ箱を減らす"
+    elif kind.startswith("stateDiagram"):
+        if limited == "width":
+            turn = "縦に並べる（2 行目に direction TB）" if lying else "縦に並べても横に広いので、状態を減らす"
+        else:
+            turn = "横に並べる（2 行目に direction LR）" if not lying else "横に並べても縦に長いので、状態を減らす"
+    else:
+        turn = ""
+    return f"{crowd}{turn + 'か、' if turn else ''}{size_line}か、図を分ける"
 
 
 def _mermaid_kind(job: Job) -> str:
