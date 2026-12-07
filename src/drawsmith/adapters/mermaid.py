@@ -77,7 +77,7 @@ class MermaidAdapter(Adapter):
                         "theme_variables": _theme_variables(options.palette) if options.palette is not None else {},
                         "timeout_ms": int(options.timeout * 1000),
                         "png_target_width": PNG_TARGET_WIDTH * options.png_scale,
-                        "png_scale_range": [_PNG_SCALE_RANGE[0], _PNG_SCALE_RANGE[1] * options.png_scale],
+                        "png_scale_range": [_PNG_SCALE_RANGE[0] * options.png_scale, _PNG_SCALE_RANGE[1] * options.png_scale],
                         "result": str(report),
                         "jobs": [
                             {"source": str(src.resolve()), "out_base": str(out_base.resolve()), "formats": list(options.formats)}

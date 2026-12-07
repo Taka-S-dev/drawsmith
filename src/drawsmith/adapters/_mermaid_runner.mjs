@@ -199,11 +199,15 @@ if (browser) {
         const width = svgWidth(svg.toString("utf8"));
         const [low, high] = job.png_scale_range;
         const scale = width > 0 ? Math.max(low, Math.min(high, job.png_target_width / width)) : low;
+        // The page as wide as the figure: Mermaid fits its SVG to the page width
+        // (useMaxWidth), so an 800 px page drew a 2800 px state diagram 784 px
+        // wide, its text too small to read.
+        const pageWidth = Math.max(800, Math.ceil(width) + 16);
         const png = await withTimeout(
           renderMermaid(browser, definition, "png", {
             mermaidConfig,
             backgroundColor: "white",
-            viewport: { width: 800, height: 600, deviceScaleFactor: scale },
+            viewport: { width: pageWidth, height: 600, deviceScaleFactor: scale },
           }),
           job.timeout_ms,
         );

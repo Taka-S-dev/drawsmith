@@ -25,6 +25,21 @@ class MermaidRenderTest(TempDirCase):
         self.assertIn("入力は空", svg)
         self.assertTrue((self.dir / "流れ.png").read_bytes().startswith(b"\x89PNG"))
 
+    def test_a_wide_figure_is_not_squeezed_into_the_page(self):
+        # Mermaid fits its SVG to the page width: an 800 px page drew a 2800 px wide
+        # chain 784 px wide in the PNG, its text unreadable.
+        import re
+        import struct
+
+        chain = "flowchart LR\n  " + " --> ".join(f"N{i}[状態その {i}]" for i in range(14)) + "\n"
+        src = self.write("長い.mmd", chain)
+        self.assertTrue(render(src).ok)
+        svg = (self.dir / "長い.svg").read_text(encoding="utf-8")
+        natural = float(re.search(r'viewBox="[\d.\-]+ [\d.\-]+ ([\d.]+)', svg).group(1))
+        width = struct.unpack(">I", (self.dir / "長い.png").read_bytes()[16:20])[0]
+        self.assertGreater(natural, 1600)
+        self.assertGreaterEqual(width, natural * 0.98)
+
     def test_plain_svg_text(self):
         # Labels as SVG text, not HTML in <foreignObject>, so other tools keep them.
         src = self.write("流れ.mmd", FLOW)
