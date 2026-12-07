@@ -440,7 +440,7 @@ def layout(src: Source, data: dict, fig: Figure, area) -> tuple[float, float]:
             if g.kind == "alt":
                 if k:
                     fig.at = g.line
-                    fig.line((gx0, y - t.em(0.2)), (gx1, y - t.em(0.2)), dashed=True, width=t.stroke * 0.8)
+                    fig.line((gx0, y - t.em(0.2)), (gx1, y - t.em(0.2)), dashed=True, width=t.stroke * 0.8, style="muted")
                     y += t.em(0.2)
                 cond = f"[{label}]"
                 cw, ch = measure(cond, small)
@@ -451,7 +451,7 @@ def layout(src: Source, data: dict, fig: Figure, area) -> tuple[float, float]:
         bottom = y - t.em(0.2)
         fig.at = g.line
         label = "alt" if g.kind == "alt" else f"{g.kind}  {g.label}".strip()
-        fig.area(gx0, top_y, gx1 - gx0, bottom - top_y, style="default", dashed=True, fill="none", label=label, font_size=round(small, 2))
+        fig.area(gx0, top_y, gx1 - gx0, bottom - top_y, style="muted", dashed=True, fill="none", label=label, font_size=round(small, 2))
         y = bottom + t.em(0.45)
 
     band_pad = t.em(0.6)
@@ -479,10 +479,10 @@ def layout(src: Source, data: dict, fig: Figure, area) -> tuple[float, float]:
         start = top
         for c0, c1 in cuts:
             if c0 > start + 2:
-                fig.line((x, start), (x, c0), dashed=True, width=t.stroke * 0.75)
+                fig.line((x, start), (x, c0), dashed=True, width=t.stroke * 0.75, style="muted")
             start = max(start, c1)
         if end_y > start + 2:
-            fig.line((x, start), (x, end_y), dashed=True, width=t.stroke * 0.75)
+            fig.line((x, start), (x, end_y), dashed=True, width=t.stroke * 0.75, style="muted")
     used_w = right_edge + (aside_w if plan.asides else 0)
     return used_w, end_y
 

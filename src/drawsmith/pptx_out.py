@@ -130,6 +130,11 @@ class _Writer:
 
         return ("rgb", "#222222") if self._mono() else ("theme", T.TEXT_2, 0)
 
+    def _line_role(self, item: dict, roles: dict):
+        """A line in its style's outline colour (muted: the grey of a structure line), as in the SVG."""
+        style = item.get("style")
+        return roles[style][1] if style not in (None, "default") and style in roles else self._line_default()
+
     def _roles(self):
         from pptx.enum.dml import MSO_THEME_COLOR as T
 
@@ -336,7 +341,7 @@ class _Writer:
         connector = shapes.add_connector(MSO_CONNECTOR.STRAIGHT, self.x(start[0]), self.y(start[1]), self.x(end[0]), self.y(end[1]))
         label = item.get("label")
         connector.name = f"線: {_ref(item['from'])} → {_ref(item['to'])}" + (f"「{label}」" if label else "")
-        stroke = self._explicit(item.get("stroke"), self._line_default())
+        stroke = self._explicit(item.get("stroke"), self._line_role(item, roles))
         self.line(connector, stroke, edge["width"], bool(item.get("dashed")))
         if prst != "line":
             vertical_first = start_side in ("top", "bottom") if start_side else abs(end[1] - start[1]) > abs(end[0] - start[0])
@@ -401,7 +406,7 @@ class _Writer:
         shape = builder.convert_to_shape()
         shape.name = "フリーハンド"
         self.fill(shape, self._explicit(item.get("fill"), None))
-        self.line(shape, self._explicit(item.get("stroke"), self._line_default()), entry["width"], bool(item.get("dashed")))
+        self.line(shape, self._explicit(item.get("stroke"), self._line_role(item, roles)), entry["width"], bool(item.get("dashed")))
 
 
 def _content_area(prs):

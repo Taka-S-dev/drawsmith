@@ -119,6 +119,13 @@ PALETTES = {
     },
 }
 LINE_COLORS = {"default": "#3B4252", "mono": "#222222"}
+
+
+def _line_role(palette: dict, item: dict, line_color: str) -> str:
+    """A line's colour from its style (the style's outline colour: muted is the grey of
+    a structure line, such as a lifeline or a frame), else the figure's line colour."""
+    style = item.get("style")
+    return palette[style][1] if style not in (None, "default") and style in palette else line_color
 FRAME_COLORS = {"default": ("#5F6368", "#FAFBFC"), "mono": ("#444444", "none")}
 
 _PATH_DATA = re.compile(r"^[MmLlHhVvCcSsQqTtAaZz0-9eE,.\s+-]*$")
@@ -344,7 +351,7 @@ def _build(text: str, file: str, theme: str, fonts: tuple[str, ...], deck, mode:
             else:
                 ids[item["id"]] = index
         style = item.get("style", "default")
-        if kind in BOX_TYPES + ("text",) and (not isinstance(style, str) or style not in palette):
+        if kind in BOX_TYPES + ("text", "arrow", "line", "path") and (not isinstance(style, str) or style not in palette):
             err(index, f"style は {', '.join(palette)} のどれか（いまは {style!r}）")
         for k in ("x", "y", "dx", "dy"):
             if k in item and not _finite(item[k]):
@@ -616,7 +623,7 @@ def _build(text: str, file: str, theme: str, fonts: tuple[str, ...], deck, mode:
             start_box = by_id.get(item["from"]) if isinstance(item["from"], str) else None
             end_box = by_id.get(item["to"]) if isinstance(item["to"], str) else None
             points = _route(item, start_box, end_box)
-            color = _color(item.get("stroke", line_color))
+            color = _color(item.get("stroke", _line_role(palette, item, line_color)))
             width = _number(item.get("width"), 1.6)
             dash = ' stroke-dasharray="6 4"' if item.get("dashed") else ""
             head = item.get("head", "end" if kind == "arrow" else "none")
@@ -678,7 +685,7 @@ def _build(text: str, file: str, theme: str, fonts: tuple[str, ...], deck, mode:
                 label_rects.append((index, rect))
                 bounds.append(rect)
         elif kind == "path":
-            color = _color(item.get("stroke", line_color))
+            color = _color(item.get("stroke", _line_role(palette, item, line_color)))
             fill = _color(item.get("fill", "none"))
             width = _number(item.get("width"), 2)
             if "d" in item:
