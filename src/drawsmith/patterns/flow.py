@@ -126,6 +126,22 @@ def _read(src: Source, data: dict) -> tuple[list[Step], tuple[str, str], bool]:
     return steps, (answers[0], answers[1]), flag(src, data, "numbered", "", src.at("numbered"))
 
 
+def first_part(data: dict, n: int) -> dict:
+    """The first n steps as a figure of their own, for working out where a flow too
+    long for its size can be split: a way out to a step left for the next figure
+    ends at one marked "continued" instead."""
+    kept = [dict(s) if isinstance(s, dict) else {"text": s} for s in data["steps"][:n]]
+    ids = {s.get("id", f"#{i}") for i, s in enumerate(kept)}
+    gone = "_continued"
+    for step in kept:
+        for key in ("yes", "no", "next"):
+            if isinstance(step.get(key), str) and step[key] not in ids:
+                step[key] = gone
+    if any(step.get(key) == gone for step in kept for key in ("yes", "no", "next")):
+        kept.append({"id": gone, "text": "（次の図へ）", "end": True})
+    return {**data, "steps": kept}
+
+
 def layout(src: Source, data: dict, fig: Figure, area) -> None:
     steps, (yes_word, no_word), numbered = _read(src, data)
     src.raise_errors()

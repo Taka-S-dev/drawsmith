@@ -147,6 +147,38 @@ class SequenceLayoutTest(unittest.TestCase):
         self.assertFalse(any("canvas" in str(w) for w in d.warnings))
         self.assertIn('width="8cm"', d.svg)
 
+    def test_an_overflow_says_what_fits_and_each_way_is_right(self):
+        # The advice is worked out by laying the figure out again: the text size it names
+        # fits and one point more does not; so do the first so many steps and one more.
+        source = {"pattern": "sequence", "size": [25, 14],
+                  "participants": [{"id": "a", "label": "アプリ"}, {"id": "s", "label": "サーバー"}],
+                  "steps": [{"from": "a" if i % 2 else "s", "to": "s" if i % 2 else "a", "text": f"やりとり {i}"} for i in range(1, 10)]}
+        [warning] = [w for w in drawn(source).warnings if w.code == "PATTERN_OVERFLOW"]
+        pt = int(re.search(r"font_size を (\d+) にすれば収まる", warning.message).group(1))
+        first = int(re.search(r"steps の最初の (\d+) 個まで", warning.message).group(1))
+
+        def overflows(changed: dict) -> bool:
+            return any(w.code == "PATTERN_OVERFLOW" for w in drawn({**source, **changed}).warnings)
+
+        self.assertFalse(overflows({"font_size": pt}))
+        self.assertTrue(overflows({"font_size": pt + 1}))
+        self.assertFalse(overflows({"steps": source["steps"][:first]}))
+        self.assertTrue(overflows({"steps": source["steps"][:first + 1]}))
+
+    def test_a_flow_is_split_where_its_lines_lead_on(self):
+        # A decision pointing past the cut does not stop the first part being counted.
+        steps = [{"text": f"手順 {i} を行う"} for i in range(1, 9)] + [{"id": "e", "text": "終わり", "end": True}]
+        steps[3] = {"text": "うまくいった？", "no": "e"}
+        d = drawn({"pattern": "flow", "size": [25, 14], "steps": steps})
+        [warning] = [w for w in d.warnings if w.code == "PATTERN_OVERFLOW"]
+        first = int(re.search(r"steps の最初の (\d+) 個まで", warning.message).group(1))
+        self.assertGreaterEqual(first, 4)  # past the decision whose "no" leads to the end
+
+    def test_a_cycle_is_not_split(self):
+        d = drawn({"pattern": "cycle", "size": [6, 5], "steps": ["計画", "実行", "評価", "改善"]})
+        [warning] = [w for w in d.warnings if w.code == "PATTERN_OVERFLOW"]
+        self.assertNotIn("分けるなら", warning.message)
+
 
 class SequenceMistakeTest(unittest.TestCase):
     def errors(self, source: dict):

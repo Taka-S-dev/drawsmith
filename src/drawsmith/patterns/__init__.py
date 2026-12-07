@@ -15,6 +15,11 @@ from .base import DEFAULT_PT, MAX_PT, READ_PT, MIN_PT, PX_PER_PT, Figure, Patter
 
 PX_PER_CM = 96 / 2.54
 COMMON_KEYS = {"pattern", "font_size", "size"}
+# The list a pattern lays out one after another: when the figure does not fit its
+# size, the first so many of these that do fit are where to split it in two.
+# (A cycle, a hub, a tree, a matrix, side-by-side columns and lanes are one whole.)
+SPLIT_KEYS = {"sequence": "steps", "flow": "steps", "steps": "steps", "states": "rows", "timeline": "events",
+              "layers": "layers", "numbers": "items"}
 
 
 def _modules() -> dict:
@@ -79,7 +84,7 @@ def expand(data: dict, text: str, file: str, mode: str = "present") -> tuple[dic
             src.warning(
                 figure, src.line_of("size"),
                 f"指定の大きさ（{size[0]:g} × {size[1]:g} cm）に収まらない（{need_w:.1f} × {need_h:.1f} cm 要る）。"
-                "font_size を小さくするか、size を大きくするか、図を分ける",
+                + _ways_to_fit(module, name, data, text, file, pt, size),
                 "PATTERN_OVERFLOW",
             )
         # Centred in the area (a figure smaller than its area does not hug a corner).
@@ -92,6 +97,45 @@ def expand(data: dict, text: str, file: str, mode: str = "present") -> tuple[dic
     lines = list(figure.source_lines)
     lines += [None] * (len(figure.items) - len(lines))
     return out, figure.warnings, lines
+
+
+def _fits(module, data: dict, text: str, file: str, pt: float, size: list) -> bool:
+    """Whether the pattern, laid out again at this text size, fits the size."""
+    import copy
+
+    tokens = Tokens(float(pt))
+    figure = Figure(tokens)
+    margin = tokens.em(0.5)
+    area = (size[0] * PX_PER_CM - 2 * margin, size[1] * PX_PER_CM - 2 * margin)
+    src = Source(text, file)
+    try:
+        module.layout(src, copy.deepcopy(data), figure, area)
+        src.raise_errors()
+    except Exception:  # noqa: BLE001 - a trial (a shortened list may leave a step pointing nowhere) only advises
+        return False
+    x0, y0, x1, y1 = _bounds(figure.items, tokens)
+    return x1 - x0 <= area[0] + 1 and y1 - y0 <= area[1] + 1
+
+
+def _ways_to_fit(module, name: str, data: dict, text: str, file: str, pt: float, size: list) -> str:
+    """How to make an overflowing pattern fit its size, each way tried by laying it out
+    again: the largest text size that fits, and how many of its steps fit on one slide."""
+    import math
+
+    ways = []
+    smaller = next((p for p in range(math.ceil(pt) - 1, int(MIN_PT) - 1, -1) if _fits(module, data, text, file, p, size)), None)
+    if smaller is not None:
+        ways.append(f"font_size を {smaller} にすれば収まる")
+    key = SPLIT_KEYS.get(name)
+    entries = data.get(key) if key else None
+    if isinstance(entries, list) and len(entries) > 2:
+        cut = getattr(module, "first_part", None) or (lambda d, n: {**d, key: d[key][:n]})
+        # Two or more to a figure: one step a slide is not a way to split.
+        first = next((n for n in range(len(entries) - 1, 1, -1) if _fits(module, cut(data, n), text, file, pt, size)), None)
+        if first is not None:
+            ways.append(f"分けるなら、{key} の最初の {first} 個までがこの大きさの 1 枚に収まる")
+    ways.append("size を大きくする" if ways else "font_size を小さくするか、size を大きくするか、図を分ける")
+    return "。".join(ways[:-1] + [("または " if len(ways) > 1 else "") + ways[-1]])
 
 
 def _bounds(items: list, tokens: Tokens) -> tuple[float, float, float, float]:
