@@ -14,7 +14,7 @@ from drawsmith import render
 from drawsmith.adapters.chart import ChartAdapter
 from drawsmith.adapters.graphviz import GraphvizAdapter
 from drawsmith.core import png_dpi
-from drawsmith.snapshot import find_browser
+from drawsmith.environment import find_browser
 
 DOT = "digraph { rankdir=LR; 受付 -> 確認 -> 発送; }"
 CHART = json.dumps({"type": "bar", "categories": ["A", "B"], "series": [{"name": "売上", "values": [1, 2]}]}, ensure_ascii=False)
