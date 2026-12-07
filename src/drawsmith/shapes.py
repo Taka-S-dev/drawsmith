@@ -443,7 +443,7 @@ def _build(text: str, file: str, theme: str, fonts: tuple[str, ...], deck, mode:
             refs = [v for k, v in item["at"].items() if k in PLACEMENTS]
         for ref in refs:
             if ref not in box_ids:
-                err(index, f"{ref!r} という箱がない")
+                err(index, f"{ref!r} という箱がない{_did_you_mean(str(ref), box_ids) if box_ids else ''}")
     if errors:
         raise ShapesError(errors)
 

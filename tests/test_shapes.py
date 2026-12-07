@@ -193,6 +193,14 @@ class WarningsTest(unittest.TestCase):
         text = doc({"type": "rect", "x": 0, "y": 0, "w": 300}, canvas={"width": 200, "height": 100})
         self.assertTrue(any("canvas" in w for w in warnings_of(text)))
 
+    def test_a_mistyped_box_id_names_the_one_meant(self):
+        text = doc({"id": "api", "type": "rect", "x": 0, "y": 0, "text": "API"},
+                   {"id": "web", "type": "rect", "x": 200, "y": 0, "text": "画面"},
+                   {"type": "arrow", "from": "web", "to": "apl"})
+        with self.assertRaises(ShapesError) as caught:
+            build(text, "図.shapes.json")
+        self.assertIn("'apl' という箱がない（「api」のことなら直す）", caught.exception.diagnostics[0].message)
+
     def test_a_wider_box_below_is_drawn_whole_in_a_fixed_size(self):
         # Centred under a narrower box, the wider one reaches left of x = 0; it fits the
         # size, so the view starts where it does instead of cutting it off.
