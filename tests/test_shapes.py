@@ -193,6 +193,26 @@ class WarningsTest(unittest.TestCase):
         text = doc({"type": "rect", "x": 0, "y": 0, "w": 300}, canvas={"width": 200, "height": 100})
         self.assertTrue(any("canvas" in w for w in warnings_of(text)))
 
+    def test_a_wider_box_below_is_drawn_whole_in_a_fixed_size(self):
+        # Centred under a narrower box, the wider one reaches left of x = 0; it fits the
+        # size, so the view starts where it does instead of cutting it off.
+        for extra in ({"canvas": {"width": 600, "height": 400}}, {"size": [12, 6]}):
+            with self.subTest(extra=extra):
+                d = build(doc(
+                    {"id": "q", "type": "diamond", "x": 0, "y": 0, "w": 300, "h": 120, "text": "在庫がある？"},
+                    {"id": "b", "type": "rect", "at": {"below": "q"}, "w": 420, "text": "取り寄せる"},
+                    **extra,
+                ), "図.shapes.json")
+                self.assertEqual([w.message for w in d.warnings], [])
+                vx, vy, vw, vh = d.layout["view"]
+                self.assertEqual((vx, vy), (-60, 0))
+                self.assertIn('viewBox="-60.0 0.0', d.svg)
+
+    def test_content_larger_than_the_size_still_warns_and_starts_at_0(self):
+        d = build(doc({"type": "rect", "x": -50, "y": 0, "w": 300}, canvas={"width": 200, "height": 100}), "図.shapes.json")
+        self.assertTrue(any("canvas" in w.message for w in d.warnings))
+        self.assertEqual(d.layout["view"][:2], (0.0, 0.0))
+
 
 class ShapesRenderTest(TempDirCase):
     def test_svg_only_needs_no_browser(self):

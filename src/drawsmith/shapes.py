@@ -792,11 +792,15 @@ def _build(text: str, file: str, theme: str, fonts: tuple[str, ...], deck, mode:
         vw, vh = physical[0] * PX_PER_CM, physical[1] * PX_PER_CM
         canvas = {"width": vw, "height": vh, **{k: v for k, v in canvas.items() if k == "background"}}
     if canvas.get("width") and canvas.get("height"):
-        vx, vy, vw, vh = 0.0, 0.0, float(canvas["width"]), float(canvas["height"])
+        vw, vh = float(canvas["width"]), float(canvas["height"])
         x0, y0 = min(b[0] for b in bounds), min(b[1] for b in bounds)
         x1, y1 = max(b[2] for b in bounds), max(b[3] for b in bounds)
+        # A box placed below a narrower one is centred on it, so it can reach left of
+        # the first box's x = 0. What fits the size is drawn whole: the view moves to it.
+        vx = _view_start(x0, x1, vw)
+        vy = _view_start(y0, y1, vh)
         overflow_said = any(w.code == "PATTERN_OVERFLOW" for w in pattern_warnings)
-        if (x0 < 0 or y0 < 0 or x1 > vw or y1 > vh) and not overflow_said:
+        if (x0 < vx or y0 < vy or x1 > vx + vw or y1 > vy + vh) and not overflow_said:
             warnings.append(Diagnostic(file, None, f"canvas（{vw:.0f}×{vh:.0f}）からはみ出している（中身は {x0:.0f},{y0:.0f}〜{x1:.0f},{y1:.0f}）"))
     else:
         pad = _number(canvas.get("padding"), CANVAS_PAD)
@@ -829,6 +833,16 @@ def _build(text: str, file: str, theme: str, fonts: tuple[str, ...], deck, mode:
 
 
 # ---------------------------------------------------------------- pieces
+
+
+def _view_start(low: float, high: float, length: float) -> float:
+    """Where a view of this length starts along one axis: at 0, unless the content
+    lies partly outside 0..length but would fit, when it starts where the content does."""
+    if low >= 0 and high <= length:
+        return 0.0
+    if high - low > length:
+        return 0.0  # does not fit either way: drawn from 0, and the overflow is reported
+    return low if low < 0 else high - length
 
 
 def _holding_frame(rect, frame_rects, fills) -> int | None:
