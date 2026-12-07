@@ -31,6 +31,9 @@ const mermaidConfig = {
   // source says so (<br>).
   markdownAutoWrap: false,
   flowchart: { htmlLabels: false, wrappingWidth: 2000 },
+  // A line's label sits on its line. Mermaid's own background for it is half
+  // transparent, so the line showed through the text ("い|いえ"): a solid one hides it.
+  themeCSS: ".edgeLabel rect { opacity: 1 !important; fill: #FFFFFF !important; }",
 };
 
 function withTimeout(promise, ms) {

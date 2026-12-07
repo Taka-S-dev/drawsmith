@@ -25,6 +25,13 @@ class MermaidRenderTest(TempDirCase):
         self.assertIn("入力は空", svg)
         self.assertTrue((self.dir / "流れ.png").read_bytes().startswith(b"\x89PNG"))
 
+    def test_a_lines_label_hides_the_line_under_it(self):
+        # Mermaid's own background for a line's label is half transparent: the line showed through the text.
+        src = self.write("ラベル.mmd", "flowchart TD\n  A[受付] -->|いいえ| B[終了]\n")
+        render(src, formats=["svg"])
+        svg = (self.dir / "ラベル.svg").read_text(encoding="utf-8")
+        self.assertRegex(svg, r"\.edgeLabel rect\s*\{\s*opacity:\s*1\s*!important")
+
     def test_a_wide_figure_is_not_squeezed_into_the_page(self):
         # Mermaid fits its SVG to the page width: an 800 px page drew a 2800 px wide
         # chain 784 px wide in the PNG, its text unreadable.
