@@ -393,6 +393,21 @@ class NumberFromTest(unittest.TestCase):
         self.assertIn(f'"number_from": {first + 1} で番号を続ける', warning.message)
 
 
+class SequenceErrorsTest(unittest.TestCase):
+    def test_one_participant_is_one_error(self):
+        # Steps naming the one participant written are not wrong too.
+        with self.assertRaises(ShapesError) as caught:
+            drawn({"pattern": "sequence", "participants": ["客"], "steps": [{"from": "客", "to": "客", "text": "考える"}]})
+        messages = [d.message for d in caught.exception.diagnostics]
+        self.assertEqual(len(messages), 1, messages)
+        self.assertIn("2 つ以上", messages[0])
+
+    def test_a_missing_participant_lists_those_there_are(self):
+        with self.assertRaises(ShapesError) as caught:
+            drawn({"pattern": "sequence", "participants": ["客", "店"], "steps": [{"from": "客", "to": "倉庫", "text": "頼む"}]})
+        self.assertIn("いるのは 「客」、「店」", caught.exception.diagnostics[0].message)
+
+
 class FlowSplitTest(unittest.TestCase):
     """Advice to split a flow can be followed as written: a first part that
     stops before the ends its decisions reach would point at steps it lacks."""

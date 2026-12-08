@@ -98,7 +98,8 @@ def _read(src: Source, data: dict) -> Plan:
     participants: list[Participant] = []
     if not isinstance(raw, list) or len(raw) < 2:
         src.error(src.at("participants"), 'participants に、やりとりする相手を 2 つ以上並べる（[{"id": "b", "label": "ブラウザ"}, ...] か ["ブラウザ", ...]）')
-        raw = []
+        if not isinstance(raw, list):
+            raw = []  # one participant is still read: steps naming it are not wrong as well
     keys: dict[str, int] = {}
     for n, entry in enumerate(raw):
         line = src.at("participants", n)
@@ -125,7 +126,7 @@ def _read(src: Source, data: dict) -> Plan:
     def col(value, where: str, line) -> int | None:
         if value not in keys:
             hint = "、".join(f"「{k}」" for k in keys)
-            src.error(line, f"{where}「{value}」という参加者がない（{hint}）", "BAD_VALUE")
+            src.error(line, f"{where}「{value}」という参加者がない" + (f"（いるのは {hint}）" if hint else "（participants に書く）"), "BAD_VALUE")
             return None
         return keys[value]
 
