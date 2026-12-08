@@ -943,6 +943,8 @@ def _advice(job: Job, entry: dict, fit: str, history: list | None = None) -> str
         wanted = max(wanted, math.ceil(current) + 1)  # never a smaller size than the one set now
     size = wanted or "大きい値"
 
+    if job.mode == "read":
+        return _read_advice(job, engine, size, ceiling_note)
     if engine == "shapes" and _is_pattern(job, placed=False):
         return _pattern_advice(job, "slide" if kind == "pptx" else fit, target)
     if kind == "pptx":
@@ -977,6 +979,27 @@ def _is_pattern(job: Job, placed: bool | None = None) -> bool:
     if not (isinstance(data, dict) and "pattern" in data):
         return False
     return placed is None or ("size" in data) == placed
+
+
+def _read_advice(job: Job, engine: str, size, ceiling_note: str) -> str:
+    """For a figure read on screen (--mode read): the whole process stays on one
+    figure, so splitting is not offered; it is read zoomed in, and made larger in
+    ways that keep it whole."""
+    keep = "読む用（--mode read）なので分けずに 1 枚に載せる。画面で拡大して読めるよう SVG で貼り（貼れない先は --png-scale 2 の PNG）、文字を大きくするなら"
+    if engine == "mermaid":
+        kind = _mermaid_kind(job)
+        if kind in ("flowchart", "graph"):
+            return keep + "、一直線に伸びた列を Graphviz で段に折り返す（{ rank=same; A; B; C; }）"
+        return keep + f" 1 行目の %%{{init: {{\"fontSize\": {size}}}}}%% にする{ceiling_note}"
+    if engine == "graphviz":
+        return keep + f"、node [fontsize={size}]; にするか、長い列を {{ rank=same; ... }} で段に折り返す{ceiling_note}"
+    if engine == "plantuml":
+        return keep + f" skinparam defaultFontSize {size} にする{ceiling_note}"
+    if engine == "matplotlib":
+        return keep + f" plt.rcParams[\"font.size\"] = {size} にする{ceiling_note}"
+    if engine == "shapes" and _is_pattern(job):
+        return keep + "、項目の文を短くする（パターンは文字を大きくすると図ごと大きくなり、収めると同じ大きさに戻る）"
+    return keep + f" 一番外の \"font_size\" を {size} にする{ceiling_note}"
 
 
 def _pattern_advice(job: Job, destination: str, target: float) -> str:

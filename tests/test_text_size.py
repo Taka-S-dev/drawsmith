@@ -82,6 +82,30 @@ class AdviceIsLargerTest(TempDirCase):
                 self.assertTrue(sizes and max(sizes) > now, message)
 
 
+class ReadModeAdviceTest(TempDirCase):
+    """A figure read on screen keeps the whole process on one figure: the
+    advice does not tell it to split."""
+
+    def test_no_engine_is_told_to_split(self):
+        from drawsmith.adapters import ADAPTERS
+        from drawsmith.core import Job, _advice
+
+        cases = [
+            ("a.mmd", "sequenceDiagram\n  A->>B: x\n", "mermaid"),
+            ("b.mmd", "flowchart LR\n  A --> B\n", "mermaid"),
+            ("c.dot", "digraph { a -> b }", "graphviz"),
+            ("d.shapes.json", json.dumps({"pattern": "steps", "steps": ["a", "b", "c"]}), "shapes"),
+        ]
+        for name, text, engine in cases:
+            with self.subTest(name):
+                job = Job.__new__(Job)
+                job.src, job.adapter, job.min_pt, job.mode = self.write(name, text), next(a for a in ADAPTERS if a.name == engine), None, "read"
+                message = _advice(job, {"kind": "svg", "body_pt": 6.0, "limited_by": "height"}, "slide")
+                self.assertIn("分けずに 1 枚に載せる", message)
+                self.assertNotIn("図を分ける", message)
+                self.assertNotIn("ずつに分ける", message)
+
+
 @unittest.skipIf(GraphvizAdapter().missing(), "Graphviz がない")
 class GrowthRecordTest(TempDirCase):
     def test_second_size_gives_the_ceiling(self):
