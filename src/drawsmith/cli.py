@@ -168,14 +168,21 @@ def _render(args: argparse.Namespace) -> int:
     if args.open:
         gallery = _open_results(results)
 
+    def as_dict(r: Result) -> dict:
+        data = r.to_dict()
+        if args.strict and r.warnings:
+            data["ok"] = False  # what the exit status says, per figure: an agent reads this one
+            data["failed_by"] = "strict"
+        return data
+
     if args.json:
-        data = {"ok": ok, "results": [r.to_dict() for r in results]}
+        data = {"ok": ok, "results": [as_dict(r) for r in results]}
         if gallery:
             data["gallery"] = str(gallery)
         print(json.dumps(data, ensure_ascii=False, indent=2))
     else:
         for r in results:
-            _print_result(r)
+            _print_result(r, strict=args.strict)
         if gallery:
             print(f"一覧  {gallery}")
     return 0 if ok else 1
@@ -202,11 +209,15 @@ def _shown_images(result: Result) -> list[Path]:
     return svgs or [p for p in outputs if p.suffix == ".png"]
 
 
-def _print_result(r: Result) -> None:
+def _print_result(r: Result, strict: bool = False) -> None:
     if r.ok:
         names = ", ".join(Path(p).name for p in r.outputs)
         note = "、変更なし" if r.cached else ""
-        print(f"ok  {r.source} → {names}（{r.engine}{note}）")
+        if strict and r.warnings:
+            # Drawn, but --strict fails it: the first word says what the exit status says.
+            print(f"NG  {r.source} → {names}（{r.engine}{note}。注意 {len(r.warnings)} 件が残っているので --strict で失敗）")
+        else:
+            print(f"ok  {r.source} → {names}（{r.engine}{note}）")
         for size in r.fit:
             if size["status"] == "pass":  # a size too small, or unknown, is printed with the warnings
                 print(f"大きさ  {size['file']}: {size['message']}")
@@ -251,7 +262,9 @@ def _verify(args: argparse.Namespace) -> int:
     else:
         for report in reports:
             warned = report.get("warnings", [])
-            state = report["status"] + (f"、注意 {len(warned)} 件" if warned else "")
+            state = ("出力は最新" if report["status"] == "ok" else report["status"]) + (f"、注意 {len(warned)} 件" if warned else "")
+            if args.strict and warned:
+                state += "が残っているので --strict で失敗"
             print(f"{'ok' if report['ok'] else 'NG'}  {report['source']}（{state}）")
             for problem in report["problems"]:
                 print(f"    {problem}")

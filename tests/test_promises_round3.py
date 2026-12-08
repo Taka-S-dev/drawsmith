@@ -391,6 +391,26 @@ class VerifyWarningsTest(TempDirCase):
             self.assertEqual(main(["verify", str(src), "--strict"]), 1)
         self.assertIn("注意 1 件", out.getvalue())
 
+    def test_render_strict_fails_the_figure_itself(self):
+        # The whole run failed while each figure said ok: an agent reading
+        # results[].ok handed the figure over.
+        import contextlib
+        import io
+
+        from drawsmith.cli import main
+
+        crowded = json.dumps({"items": [{"id": "a", "type": "rect", "x": 0, "y": 0, "w": 60, "text": "とても長い文字が箱からはみ出す"}]}, ensure_ascii=False)
+        src = self.write("図.shapes.json", crowded)
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(main(["render", str(src), "--format", "svg", "--strict", "--json"]), 1)
+        data = json.loads(out.getvalue())
+        self.assertFalse(data["ok"])
+        self.assertFalse(data["results"][0]["ok"])
+        self.assertEqual(data["results"][0]["failed_by"], "strict")
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(main(["render", str(src), "--format", "svg", "--strict"]), 1)
+        self.assertTrue(out.getvalue().startswith("NG  "), out.getvalue())
+
     def test_a_clean_drawing_has_none(self):
         src = self.write("箱.shapes.json", box("受付"))
         render(src, formats=["svg"])
