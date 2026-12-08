@@ -123,6 +123,14 @@ def _read(src: Source, data: dict) -> tuple[list[Step], tuple[str, str], bool]:
                 src.error(step.line, f"「{step.text}」の {key} の行き先「{target}」という手順がない（id を付けた手順: {known or 'なし'}）", "BAD_VALUE")
             elif target == step.id:
                 src.error(step.line, f"「{step.text}」の {key} が自分自身を指している")
+        if step.decision:
+            # An answer not written goes on to the next step.
+            following = steps[step.index + 1].id if step.index + 1 < len(steps) else None
+            yes, no = step.yes or following, step.no or following
+            if yes is not None and yes == no:
+                where = "次の手順" if yes == following and not (step.yes and step.no) else f"「{yes}」"
+                src.error(step.line, f"「{step.text}」の yes と no が同じ行き先（{where}）になっている。判断なら答えごとに別の手順へ行かせ、"
+                          "分かれないなら yes・no を外して普通の手順にする", "BAD_VALUE")
     return steps, (answers[0], answers[1]), flag(src, data, "numbered", "", src.at("numbered"))
 
 
@@ -139,6 +147,16 @@ def first_part(data: dict, n: int) -> dict:
         for key in ("yes", "no", "next"):
             if isinstance(step.get(key), str) and step[key] not in ids:
                 step[key] = gone
+    # The last step kept goes on to the next figure: the answer or the line not
+    # written would otherwise lead to the ends carried along after it.
+    last = kept[-1]
+    if not last.get("end"):
+        if "yes" in last or "no" in last:
+            for key in ("yes", "no"):
+                last.setdefault(key, gone)
+        else:
+            last.setdefault("next", gone)
+    onward = onward or any(step.get(key) == gone for step in kept for key in ("yes", "no", "next"))
     if onward:
         carried = carried + [{"id": gone, "text": "（次の図へ）", "end": True}]
     return {**data, "steps": kept + carried}

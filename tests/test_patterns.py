@@ -414,6 +414,15 @@ class ListErrorsTest(unittest.TestCase):
             drawn({"pattern": "cycle", "steps": [f"段階 {i}" for i in range(1, 11)]})
         self.assertNotIn("2 枚に分ける", caught.exception.diagnostics[0].message)
 
+    def test_a_decision_going_one_way_is_refused(self):
+        for steps in (
+            [{"text": "a"}, {"id": "q", "text": "b?", "yes": "e", "no": "e"}, {"text": "c"}, {"id": "e", "text": "e", "end": True}],
+            [{"text": "a"}, {"id": "q", "text": "b?", "no": "c"}, {"id": "c", "text": "c"}, {"id": "e", "text": "e", "end": True}],
+        ):
+            with self.subTest(steps=steps), self.assertRaises(ShapesError) as caught:
+                drawn({"pattern": "flow", "steps": steps})
+            self.assertIn("yes と no が同じ行き先", caught.exception.diagnostics[0].message)
+
 
 class SequenceErrorsTest(unittest.TestCase):
     def test_one_participant_is_one_error(self):
@@ -460,6 +469,16 @@ class FlowSplitTest(unittest.TestCase):
         data = {"pattern": "flow", "steps": [{"text": "a"}, {"id": "q", "text": "b?", "no": "d"}, {"text": "c"}, {"id": "d", "text": "d"}]}
         self.assertIn("「d」", part_note(data, 2))
         self.assertIn("次の図へ", part_note(data, 2))
+
+    def test_a_part_ending_at_a_decision_goes_on_to_the_next_figure(self):
+        # Cut after "パスワードが正しい？": its "yes" is the next figure, not the
+        # end carried along after it (which would make both answers one step).
+        from drawsmith.patterns.flow import first_part
+
+        part = first_part(self.LOGIN, 3)
+        decision = part["steps"][2]
+        self.assertEqual(decision["yes"], "_continued")
+        drawn(part)
 
     def test_a_cut_that_leaves_only_ends_is_not_offered(self):
         from drawsmith.patterns.flow import first_part
