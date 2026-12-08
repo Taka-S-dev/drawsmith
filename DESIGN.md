@@ -746,7 +746,7 @@ result = render("図.mmd", formats=["svg", "png"], theme="mono")
 ## 決めたこと
 
 - **コマンド名**：`drawsmith`（`fig` は短すぎて、ほかの道具と名前がぶつかりやすい）
-- **配布の形**：Python のパッケージ（`pip install --user -e .` で入る）と、`skills/drawsmith/SKILL.md`。
+- **配布の形**：Python のパッケージ（`pip install --user -e .` で入る）と、`skills/drawsmith/`（SKILL.md と、書き方ごとの注意を分けた engines.md・chart.md・patterns.md・shapes.md。描くたびに全部を読まなくて済むよう、使う書き方のものだけを読む）。
   スキルは、スキルを読むアプリのスキルのフォルダからこのフォルダへリンクして使う
 - **出力の既定の置き場所**：図の文字と同じフォルダ。どこに図の文字を書くか（作業用の一時フォルダか、リポジトリの中か）はスキルで決める
 - **エンジンの置き場所**：mermaid-cli と PlantUML の jar は、利用者ごとのフォルダ（Windows では `%LOCALAPPDATA%\drawsmith`、
