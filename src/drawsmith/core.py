@@ -274,13 +274,24 @@ def plan(
             result.refuse(owner, Diagnostic(str(src), None, message, code))
         return result
 
+    if not formats:
+        return everyone("出力形式がない（--format に svg,png のように書く）", "UNKNOWN_FORMAT")
     bad = [f for f in formats if f not in FORMATS]
     if bad:
-        return everyone(f"対応していない出力形式: {', '.join(bad)}（対応: {', '.join(FORMATS)}）", "UNKNOWN_FORMAT")
+        # The formats this source can be drawn to: every format there is would
+        # offer a Mermaid figure xlsx.
+        for owner, src in enumerate(sources):
+            adapter = adapter_for(src)
+            offered = FORMATS if adapter is None else adapter.formats + (("pptx",) if adapter.name in PICTURE_SLIDE_ENGINES else ())
+            result.refuse(owner, Diagnostic(str(src), None, f"対応していない出力形式: {', '.join(bad)}（この図で出せるのは {', '.join(offered)}）", "UNKNOWN_FORMAT"))
+        return result
     if fit is not None and fit not in DESTINATIONS:
         return everyone(f"対応していない貼り先: {fit}（対応: {', '.join(DESTINATIONS)}）", "UNKNOWN_DESTINATION")
     if min_pt is not None and not (isinstance(min_pt, (int, float)) and 0 < min_pt <= 200):
         return everyone(f"--min-pt は 0 より大きい数にする（いまは {min_pt}）", "BAD_VALUE")
+    if min_pt is not None and fit is None:
+        # Without a destination nothing is measured, and the size asked for would pass unchecked.
+        return everyone("--min-pt は --fit と一緒に使う（--fit slide か --fit page で、貼り先での文字の大きさを測る）", "BAD_VALUE")
     if mode not in MODES:
         return everyone(f"対応していないモード: {mode}（対応: {', '.join(MODES)}）", "BAD_VALUE")
     low, high = PNG_SCALE_RANGE

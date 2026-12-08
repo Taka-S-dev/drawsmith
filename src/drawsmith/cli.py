@@ -24,7 +24,7 @@ def main(argv: list[str] | None = None) -> int:
 
     p_render = sub.add_parser("render", help="図の文字のファイルを描く")
     p_render.add_argument("files", nargs="+", type=Path, help="図の文字のファイル（.mmd .puml .dot .py .shapes.json .chart.json）、または図のブロックを含む .md")
-    p_render.add_argument("--format", default=",".join(DEFAULT_FORMATS), help="出力形式をカンマ区切りで（既定: svg,png）。図形（.shapes.json）は drawio・pptx、グラフ（.chart.json）は pptx・xlsx も出せる")
+    p_render.add_argument("--format", default=",".join(DEFAULT_FORMATS), help="出力形式をカンマ区切りで（既定: svg,png）。図形（.shapes.json）は drawio・pptx、グラフ（.chart.json）は pptx・xlsx、Mermaid・PlantUML・Graphviz・matplotlib は pptx（図を絵として置いたスライド）も出せる")
     p_render.add_argument("--out", type=Path, help="出力先のフォルダ（既定: 図の文字と同じフォルダ）")
     p_render.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT, help="1 つの図にかける時間の上限（秒）")
     p_render.add_argument(
@@ -108,7 +108,7 @@ def main(argv: list[str] | None = None) -> int:
     p_patterns = sub.add_parser("patterns", help="決まった形（パターン）の一覧と、その見本の図の文字を出す")
     p_patterns.add_argument("name", nargs="?", help="見本を出すパターン（sequence、flow など）")
     p_patterns.add_argument("--gallery", type=Path, help="全部の見本をこのフォルダに描き、一覧のページを作る")
-    p_patterns.add_argument("--no-open", action="store_true", help="一覧のページを作るだけで開かない")
+    p_patterns.add_argument("--no-open", action="store_true", help="一覧のページを作るだけで開かない（出力が端末でないときは、付けなくても開かない）")
 
     p_show = sub.add_parser("show", help="図を一覧のページ（1 つの HTML）にまとめて開く")
     p_show.add_argument("files", nargs="+", type=Path, help="SVG・PNG、または図の文字のファイル（隣の SVG・PNG を使う）")
@@ -371,7 +371,8 @@ def _pattern_gallery(folder: Path, no_open: bool) -> int:
     print(f"一覧  {out}")
     for picture in pictures:
         print(f"PNG  {picture}")
-    if not no_open:
+    if not no_open and sys.stdout.isatty():
+        # Run by an agent (output not a terminal), opening a browser tab each time helps no one.
         _open(out)
     return status
 

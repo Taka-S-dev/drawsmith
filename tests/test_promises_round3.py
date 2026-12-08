@@ -411,6 +411,15 @@ class VerifyWarningsTest(TempDirCase):
             self.assertEqual(main(["render", str(src), "--format", "svg", "--strict"]), 1)
         self.assertTrue(out.getvalue().startswith("NG  "), out.getvalue())
 
+    def test_options_that_would_do_nothing_say_so(self):
+        src = self.write("図.shapes.json", box("受付"))
+        result = render(src, formats=["svg"], min_pt=18)  # nothing measured without --fit
+        self.assertEqual(result.errors[0].code, "BAD_VALUE")
+        self.assertIn("--fit", result.errors[0].message)
+        self.assertIn("出力形式がない", render(src, formats=[]).errors[0].message)
+        result = render(src, formats=["jpg"])
+        self.assertIn("この図で出せるのは svg, png, drawio, pptx", result.errors[0].message)
+
     def test_a_clean_drawing_has_none(self):
         src = self.write("箱.shapes.json", box("受付"))
         render(src, formats=["svg"])
