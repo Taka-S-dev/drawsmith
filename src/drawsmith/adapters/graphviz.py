@@ -23,6 +23,27 @@ _UNSAFE_QUOTED_ATTR = re.compile(rf'"\s*({_UNSAFE_NAMES})\s*"\s*=', re.IGNORECAS
 _HTML_IMG = re.compile(r"<\s*(img)\b", re.IGNORECASE)
 _QUOTED = re.compile(r'"(?:[^"\\]|\\.)*"', re.DOTALL)
 _LINE = re.compile(r"\s*in line (\d+)")
+# Every attribute Graphviz knows (graphviz.org/doc/info/attrs.html): dot ignores
+# any other name without a word, so a typo such as "labl" or "rankdr" did nothing.
+ATTRIBUTES = frozenset("""
+_background area arrowhead arrowsize arrowtail bb beautify bgcolor center charset class cluster clusterrank
+color colorscheme comment compound concentrate constraint Damping decorate defaultdist dim dimen dir
+diredgeconstraints distortion dpi edgehref edgetarget edgetooltip edgeURL epsilon esep fillcolor fixedsize
+fontcolor fontname fontnames fontpath fontsize forcelabels gradientangle group head_lp headclip headhref
+headlabel headport headtarget headtooltip headURL height href id image imagepath imagepos imagescale
+inputscale K label label_scheme labelangle labeldistance labelfloat labelfontcolor labelfontname
+labelfontsize labelhref labeljust labelloc labeltarget labeltooltip labelURL landscape layer layerlistsep
+layers layerselect layersep layout len levels levelsgap lhead lheight linelength lp ltail lwidth margin
+maxiter mclimit mindist minlen mode model newrank nodesep nojustify normalize notranslate nslimit nslimit1
+oneblock ordering orientation outputorder overlap overlap_scaling overlap_shrink pack packmode pad page
+pagedir pencolor penwidth peripheries pin pos quadtree quantum radius rank rankdir ranksep ratio rects
+regular remincross repulsiveforce resolution root rotate rotation samehead sametail samplepoints scale
+searchsize sep shape shapefile showboxes sides size skew smoothing sortv splines start style stylesheet
+tail_lp tailclip tailhref taillabel tailport tailtarget tailtooltip tailURL target TBbalance tooltip
+truecolor URL vertices viewport voro_margin weight width xdotversion xlabel xlp z
+""".split())
+_ASSIGNED = re.compile(r"(?<![\w.\-])([A-Za-z_][A-Za-z0-9_]*)\s*=")
+_COMMENT = re.compile(r"//[^\n]*|/\*.*?\*/|^\s*#[^\n]*", re.DOTALL | re.MULTILINE)
 _SVG_WIDTH = re.compile(rb'<svg[^>]*\swidth="([\d.]+)pt"')
 
 
@@ -66,7 +87,7 @@ class GraphvizAdapter(Adapter):
             path = output_path(out_base, "png")
             path.write_bytes(png)
             outputs.append(path)
-        return outputs, warnings
+        return outputs, unknown_attributes(text, src) + warnings
 
     @staticmethod
     def _check_safe(src: Path, text: str) -> None:
@@ -153,6 +174,44 @@ def _first_brace(text: str) -> int | None:
         else:
             i += 1
     return None
+
+
+def _blank(text: str) -> str:
+    """The source with strings, comments and HTML labels blanked out (line
+    breaks kept), so only the DOT itself is read for attribute names."""
+    def keep_lines(m):
+        return re.sub(r"[^\n]", " ", m.group(0))
+
+    text = _QUOTED.sub(keep_lines, text)
+    text = _COMMENT.sub(keep_lines, text)
+    out, depth = [], 0
+    for ch in text:  # <...> labels nest
+        if ch == "<":
+            depth += 1
+        if depth and ch != "\n":
+            out.append(" ")
+        else:
+            out.append(ch)
+        if ch == ">" and depth:
+            depth -= 1
+    return "".join(out)
+
+
+def unknown_attributes(text: str, src: Path) -> list[Diagnostic]:
+    """Attributes Graphviz does not know, which dot ignores without a word."""
+    import difflib
+
+    found = []
+    blanked = _blank(text)
+    for m in _ASSIGNED.finditer(blanked):
+        name = m.group(1)
+        if name in ATTRIBUTES:
+            continue
+        line = text.count("\n", 0, m.start()) + 1
+        close = difflib.get_close_matches(name, ATTRIBUTES, n=1, cutoff=0.7) or [a for a in ATTRIBUTES if a.lower() == name.lower()]
+        hint = f"。「{close[0]}」のこと？" if close else ""
+        found.append(Diagnostic(str(src), line, f"Graphviz の属性に「{name}」はない（dot は黙って無視する）{hint}", "UNKNOWN_ATTRIBUTE"))
+    return found
 
 
 def _parse_stderr(stderr: str, src: Path) -> list[tuple[str, Diagnostic]]:

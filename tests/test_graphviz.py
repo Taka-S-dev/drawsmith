@@ -3,7 +3,7 @@ import unittest
 from helpers import TempDirCase
 
 from drawsmith import render
-from drawsmith.adapters.graphviz import GraphvizAdapter, _first_brace, _parse_stderr, _with_default_font
+from drawsmith.adapters.graphviz import GraphvizAdapter, _first_brace, _parse_stderr, _with_default_font, unknown_attributes
 
 
 class ParseStderrTest(unittest.TestCase):
@@ -38,6 +38,35 @@ class FirstBraceTest(unittest.TestCase):
 
 
 @unittest.skipIf(GraphvizAdapter().missing(), "Graphviz がない")
+class UnknownAttributesTest(unittest.TestCase):
+    """dot ignores an attribute it does not know without a word: a typo did nothing."""
+
+    def names(self, text):
+        from pathlib import Path
+
+        return [d.message for d in unknown_attributes(text, Path("図.dot"))]
+
+    def test_a_typo_is_named_with_the_attribute_meant(self):
+        [labl, rankdr] = self.names("""digraph {
+  a [labl="x"];
+  rankdr=LR;
+}""")
+        self.assertIn("「labl」", labl)
+        self.assertIn("「label」のこと", labl)
+        self.assertIn("「rankdir」のこと", rankdr)
+
+    def test_strings_comments_and_html_labels_are_not_read(self):
+        text = """digraph {
+  // colr=red in a comment
+  /* shpe=box */
+  a [label="labl=x, foo=1", shape=box, fontsize=14];
+  b [label=<<TABLE BORDER="0"><TR><TD ALIGN="LEFT">x</TD></TR></TABLE>>];
+  a:e -> b:w [dir=both, arrowhead=vee, penwidth=2];
+  rankdir=LR; nodesep=0.5;
+}"""
+        self.assertEqual(self.names(text), [])
+
+
 class GraphvizRenderTest(TempDirCase):
     def test_svg_and_png(self):
         src = self.write("呼び出し.dot", 'digraph { "読み込み" -> "解析" }')
