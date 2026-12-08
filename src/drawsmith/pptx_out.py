@@ -310,7 +310,7 @@ class _Writer:
             "note": MSO_SHAPE.FOLDED_CORNER,
         }
         shape = shapes.add_shape(kinds[box.kind], self.x(box.x), self.y(box.y), self.length(box.w), self.length(box.h))
-        shape.name = f"箱: {box.id or box.text}"
+        shape.name = f"箱: {_named(box)}"
         fill, stroke, text_color = roles.get(box.style, roles["default"])
         item = box.item
         self.fill(shape, self._explicit(item.get("fill"), fill))
@@ -346,7 +346,7 @@ class _Writer:
             prst = "bentConnector3"
         connector = shapes.add_connector(MSO_CONNECTOR.STRAIGHT, self.x(start[0]), self.y(start[1]), self.x(end[0]), self.y(end[1]))
         label = item.get("label")
-        connector.name = f"線: {_ref(item['from'])} → {_ref(item['to'])}" + (f"「{label}」" if label else "")
+        connector.name = f"線: {_named(start_box) if start_box else _ref(item['from'])} → {_named(end_box) if end_box else _ref(item['to'])}" + (f"「{label}」" if label else "")
         stroke = self._explicit(item.get("stroke"), self._line_role(item, roles))
         self.line(connector, stroke, edge["width"], bool(item.get("dashed")))
         if prst != "line":
@@ -439,6 +439,14 @@ def _blank_layout(prs):
 
 
 # ---------------------------------------------------------------- connector helpers
+
+
+def _named(box) -> str:
+    """A box as the selection pane names it: the id written, or its text when a
+    pattern or a Graphviz layout made the box (ids starting with "_" are written nowhere)."""
+    from .shapes import _shown
+
+    return _shown(box)
 
 
 def _ref(value) -> str:

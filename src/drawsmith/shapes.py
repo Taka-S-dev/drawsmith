@@ -731,6 +731,25 @@ def _build(text: str, file: str, theme: str, fonts: tuple[str, ...], deck, mode:
             cells.text(content, rect, anchor, size, color, bool(item.get("bold")))
             layout["texts"].append({"index": index, "rect": rect, "anchor": anchor, "size": size, "text": content, "item": item})
 
+    def _end_name(ref) -> str:
+        """A line's end as a message names it: the id written, or what the box
+        says when a pattern made it (its ids start with "_" and are written nowhere)."""
+        if not isinstance(ref, str):
+            return "点"
+        if ref.startswith("_") and ids.get(ref) in boxes:
+            return f"「{_shown(boxes[ids[ref]])}」"
+        return ref
+
+    def _frame_name(frame_index: int) -> str:
+        """A frame as a message names it: its heading, else the boxes it holds."""
+        frame = items[frame_index]
+        if frame.get("label"):
+            return f"囲み「{str(frame['label']).splitlines()[0]}」"
+        held = [f"「{_shown(boxes[ids[ref]])}」" for ref in frame.get("contains", []) if ids.get(ref) in boxes]
+        if held:
+            return "".join(held[:2]) + ("など" if len(held) > 2 else "") + "を囲む囲み"
+        return f"囲み（items[{frame_index}]）"
+
     for index, rect in label_rects:
         what = "文字" if items[index]["type"] == "text" else "線のラベル"
         for b in boxes.values():
@@ -738,14 +757,13 @@ def _build(text: str, file: str, theme: str, fonts: tuple[str, ...], deck, mode:
                 warn(index, f"{what}が箱「{_shown(b)}」にかぶっている")
         for frame_index, frame in frame_rects:
             if _crosses_border(rect, frame):
-                label = items[frame_index].get("label") or f"items[{frame_index}]"
-                warn(index, f"{what}が囲み「{label}」の線にかかっている")
+                warn(index, f"{what}が{_frame_name(frame_index)}の線にかかっている")
         # Another arrow or line running through this text (a line's own label sits on it by design).
         for other, points in line_paths:
             if other == index:
                 continue
             if any(_segment_hits_rect(p, q, _shrink(rect, 1)) for p, q in zip(points, points[1:])):
-                warn(index, f"{what}の上を、別の線（{_line_name(items[other], other)}）が通っている（ラベルの線を短くするか、箱をずらす）")
+                warn(index, f"{what}の上を、別の線（{_line_name(items[other], other, _end_name)}）が通っている（ラベルの線を短くするか、箱をずらす）")
 
     # Two pieces of text over each other (free text, line labels): reported on the later one.
     def _text_name(i: int) -> str:
@@ -919,14 +937,25 @@ def _item_name(item: dict, index: int) -> str:
         return f"「{item['id']}」"
     for key in ("text", "label"):
         if item.get(key):
-            return f"「{str(item[key]).splitlines()[0][:24]}」"
+            return f"「{_one_line(str(item[key]))}」"
     return f"items[{index}]" if not item.get("id") else "図の部品"
 
 
 def _shown(box) -> str:
     if box.id and not box.id.startswith("_"):
         return box.id
-    return box.text.splitlines()[0][:24] if box.text else "（文字のない箱）"
+    return _one_line(box.text) if box.text else "（文字のない箱）"
+
+
+def _one_line(text: str, limit: int = 24) -> str:
+    """Text on one line, as a message quotes it: wrapped Japanese joined as it
+    was written ("プライベート" alone does not say which of two subnets)."""
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    joined = lines[0] if lines else ""
+    for line in lines[1:]:
+        glue = "" if is_japanese(joined[-1]) or is_japanese(line[0]) else " "
+        joined += glue + line
+    return joined if len(joined) <= limit else joined[: limit - 1] + "…"
 
 
 def _deck_palette(deck) -> dict:
@@ -1044,12 +1073,16 @@ def _overlaps(a, b) -> bool:
     return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
 
 
-def _line_name(item: dict, index: int) -> str:
-    def end(ref):
-        return ref if isinstance(ref, str) else "点"
+def _line_name(item: dict, index: int, end=None) -> str:
+    """A line as a message names it: its ends, its label, and where it is in
+    items (left out for a pattern's lines, whose items nobody wrote)."""
+    if end is None:
+        def end(ref):
+            return ref if isinstance(ref, str) else "点"
 
     label = item.get("label")
-    return f"{end(item['from'])} → {end(item['to'])}" + (f"「{label}」" if label else "") + f"、items[{index}]"
+    made = any(isinstance(item.get(k), str) and item[k].startswith("_") for k in ("from", "to"))
+    return f"{end(item['from'])} → {end(item['to'])}" + (f"「{label}」" if label else "") + ("" if made else f"、items[{index}]")
 
 
 def _crosses_border(inner, frame) -> bool:

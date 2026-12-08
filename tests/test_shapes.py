@@ -146,6 +146,24 @@ class LayoutTest(unittest.TestCase):
 
 
 class WarningsTest(unittest.TestCase):
+    def test_parts_a_pattern_made_are_named_by_what_they_say(self):
+        # Their ids start with "_" and items[N] is written nowhere: a frame is
+        # named by what it holds, a line by its ends' text, wrapped text whole.
+        text = doc(
+            {"type": "rect", "id": "_a", "text": "プライベート\nサブネット", "x": 0, "y": 0, "w": 200, "h": 60},
+            {"type": "rect", "id": "_b", "text": "アプリ", "x": 0, "y": 200, "w": 200, "h": 60},
+            {"type": "rect", "id": "_c", "text": "DB", "x": 300, "y": 200, "w": 100, "h": 60},
+            {"type": "frame", "id": "_f", "contains": ["_b", "_c"]},
+            {"type": "text", "text": "注記", "x": -30, "y": 180},
+            {"type": "arrow", "from": "_a", "to": "_c"},
+            {"type": "text", "text": "線の上の文字", "x": 220, "y": 130},
+        )
+        found = "\n".join(warnings_of(text))
+        self.assertIn("「アプリ」「DB」を囲む囲みの線にかかっている", found)
+        self.assertIn("「プライベートサブネット」 → 「DB」", found)
+        self.assertNotIn("items[", found)
+        self.assertNotIn("_c", found)
+
     def test_text_does_not_fit(self):
         self.assertTrue(any("はみ出す" in w for w in warnings_of(doc({"type": "rect", "x": 0, "y": 0, "w": 40, "text": "長い長い文字"}))))
 
