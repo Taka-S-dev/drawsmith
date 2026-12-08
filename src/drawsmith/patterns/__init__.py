@@ -162,7 +162,7 @@ def _numbering_note(data: dict, first: int) -> str:
     """For a numbered figure split in two: how the second part goes on numbering."""
     if not data.get("numbered"):
         return ""
-    return f"（続きの図は \"number_from\": {data.get('number_from', 1) + first} で番号を続ける）"
+    return f"。続きの図は \"number_from\": {data.get('number_from', 1) + first} で番号を続ける"
 
 
 def split_point(data: dict, text: str, file: str, pt: float, size_cm: tuple[float, float]) -> tuple[str, int] | None:

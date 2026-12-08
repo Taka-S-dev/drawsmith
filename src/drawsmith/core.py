@@ -784,15 +784,34 @@ def _apply_report(result: Result, job: Job, report: dict, fit: str | None, histo
         return
     measured = report.get("fit", {}).get(fit, [])
     result.fit = []
+    failed = []
     for entry in measured:
         judged = judge(entry, fit, job.min_pt, _advice(job, entry, fit, history), job.mode)
         judged = {"file": entry["file"], "svg": entry["file"], **judged}
         result.fit.append(judged)
         prefix = f"{entry['file']}: " if len(measured) > 1 else ""
         if judged["status"] == "fail":
-            result.warnings.append(Diagnostic(str(job.src), None, prefix + judged["message"], "TEXT_TOO_SMALL"))
+            failed.append(judged)
         elif judged["status"] == "unknown":
             result.warnings.append(Diagnostic(str(job.src), None, prefix + judged["message"], "FIT_UNKNOWN"))
+    if any(entry.get("kind") == "pptx" and entry.get("body_pt") is not None for entry in measured):
+        # The slide's text size is judged against the size asked for; the
+        # warning that it shrank from the pattern's own size says the same less exactly.
+        result.warnings = [w for w in result.warnings if w.code != "TEXT_SHRUNK"]
+    if failed:
+        result.warnings.append(Diagnostic(str(job.src), None, _too_small(failed, len(measured) > 1), "TEXT_TOO_SMALL"))
+
+
+def _too_small(failed: list[dict], named: bool) -> str:
+    """One warning for every output too small to read: the same figure is
+    measured once per output (SVG and slide), and the fix is the same."""
+    first = failed[0]
+    message = f"{first['file']}: {first['message']}" if named else first["message"]
+    if len(failed) == 1:
+        return message
+    size, _, rest = message.partition("。")
+    others = "、".join(f"{f['file']} は {f['body_pt']:.1f} pt" for f in failed[1:])
+    return f"{size}（{others}）。{rest}"
 
 
 # The text size each engine uses when the source does not set one.

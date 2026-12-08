@@ -324,6 +324,21 @@ class PowerPointFidelityTest(TempDirCase):
         result = render(src, formats=["pptx"])
         self.assertIn("TEXT_SHRUNK", [w.code for w in result.warnings])
 
+    def test_one_warning_for_text_too_small_in_every_output(self):
+        # The SVG and the slide measure the same figure: one warning naming both
+        # sizes, and no shrink warning beside it once the slide's size is judged.
+        source = {"pattern": "timeline", "events": [{"when": f"{m} 月", "text": f"工程 {m} の作業"} for m in range(1, 11)]}
+        src = self.write("長い.shapes.json", json.dumps(source, ensure_ascii=False))
+        result = render(src, formats=["svg", "pptx"], fit="slide", min_pt=18)
+        codes = [w.code for w in result.warnings]
+        self.assertEqual(codes.count("TEXT_TOO_SMALL"), 1, codes)
+        self.assertNotIn("TEXT_SHRUNK", codes)
+        [warning] = [w for w in result.warnings if w.code == "TEXT_TOO_SMALL"]
+        self.assertIn("長い.svg:", warning.message)
+        self.assertRegex(warning.message, r"長い\.pptx は \d+\.\d pt")
+        passing = render(src, formats=["svg", "pptx"], fit="slide", min_pt=8)
+        self.assertEqual([w.code for w in passing.warnings], [])
+
 
 class CommandTest(TempDirCase):
     def run_cli(self, *args) -> tuple[int, str]:
