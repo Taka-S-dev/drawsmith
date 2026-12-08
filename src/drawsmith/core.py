@@ -1203,11 +1203,26 @@ def _finish(result: Result, job: Job, staging: Path, staged_base: Path, outcome,
     warnings = [d for d in warnings if d.code not in _NOTE_CODES] + _engine_layout_problems(job, outputs)
     measured = _measure_all(outputs)
     if "pptx" in job.formats and job.adapter.name in PICTURE_SLIDE_ENGINES:
-        slides, problems = _picture_slides(job, outputs)
+        slides, problems, slide_notes, editable = _picture_slides(job, outputs)
         if problems:
             result.errors.extend(problems)
             return False
         outputs += slides
+        # Placed as a picture, or what boxes could not show: said, not something to fix in the source.
+        engine_notes += slide_notes
+        # A slide of boxes has text sizes of its own; a picture's are its SVG's,
+        # named by the slide when the SVG itself is not kept.
+        extra = _measure_all(editable)
+        for destination, entries in measured.items():
+            kept = []
+            for entry in entries:
+                if entry["file"].endswith(".svg") and "svg" not in job.formats:
+                    slide = entry["file"][:-4] + ".pptx"
+                    if any(s.name == slide for s in editable):
+                        continue
+                    entry = {**entry, "file": slide}
+                kept.append(entry)
+            measured[destination] = kept + extra.get(destination, [])
     for kind in ("svg", "png"):
         if kind not in job.formats:
             for path in [p for p in outputs if p.suffix.lower() == "." + kind]:
@@ -1306,26 +1321,67 @@ _NOTE_CODES = {"SHOWN_OTHERWISE", "VALUES_ROUNDED", "PERCENT_AS_FRACTION", "LABE
 PICTURE_SLIDE_ENGINES = ("mermaid", "plantuml", "graphviz", "matplotlib")
 
 
-def _picture_slides(job: Job, outputs: list[Path]) -> tuple[list[Path], list[Diagnostic]]:
-    """A slide (.pptx) for each SVG drawn, holding it as a picture with its PNG."""
+def _picture_slides(job: Job, outputs: list[Path]) -> tuple[list[Path], list[Diagnostic], list[Diagnostic], list[Path]]:
+    """A slide (.pptx) for each SVG drawn: (slides, errors, notes, the slides made of
+    boxes rather than a picture). A Graphviz
+    figure becomes boxes and arrows that can be edited (graphviz_shapes.py); any
+    other, or one with what boxes cannot stand for, is held as a picture with its PNG."""
     from .picture_pptx import PictureError, write
     from .svgcheck import describe
 
     slides: list[Path] = []
+    editable: list[Path] = []
+    found: list[Diagnostic] = []
     template = job.options.palette.source if job.options and job.options.palette is not None else None
     if template and not template.lower().endswith((".pptx", ".potx", ".pptm")):
         template = None
     for svg in [p for p in outputs if p.suffix.lower() == ".svg"]:
         png = svg.with_suffix(".png")
+        slide = svg.with_suffix(".pptx")
+        if job.adapter.name == "graphviz":
+            made, notes = _editable_graphviz(job, slide, svg.stem, template)
+            found += notes
+            if made:
+                slides.append(slide)
+                editable.append(slide)
+                continue
         if not png.is_file():
             continue
-        slide = svg.with_suffix(".pptx")
         try:
             write(svg, png, slide, svg.stem, template, describe(svg.read_bytes(), job.adapter.name))
         except (PictureError, OSError) as e:
-            return [], [Diagnostic(str(job.src), None, f"PowerPoint の形式で出せなかった（{e}）", "FORMAT_FAILED")]
+            return [], [Diagnostic(str(job.src), None, f"PowerPoint の形式で出せなかった（{e}）", "FORMAT_FAILED")], [], []
         slides.append(slide)
-    return slides, []
+    return slides, [], found, editable
+
+
+def _editable_graphviz(job: Job, slide: Path, title: str, template: str | None) -> tuple[bool, list[Diagnostic]]:
+    """Write a Graphviz figure's slide as boxes and arrows, laid out where dot
+    put them: (written, warnings). Not written, the caller places the picture."""
+    from .adapters.graphviz import layout_of
+    from .graphviz_shapes import Unsupported, convert
+    from .pptx_out import PptxError
+    from .pptx_out import write as write_pptx
+    from .shapes import ShapesError, build
+
+    options = job.options or Options()
+    try:
+        layout, text = layout_of(job.src, options)
+        document, converted_notes = convert(layout, text, options.fonts)
+        drawing = build(json.dumps(document, ensure_ascii=False), str(job.src), theme=options.theme, fonts=options.fonts,
+                        deck=options.palette, mode=options.mode)
+        write_pptx(drawing, slide, title, template=template)
+    except Unsupported as e:
+        return False, [Diagnostic(str(job.src), None, f"{slide.name}: {e}ので、図形ではなく絵として置いた（PowerPoint で箱を動かせない）", "PPTX_AS_PICTURE")]
+    except (RenderError, ShapesError, PptxError, ValueError, KeyError, OSError) as e:
+        return False, [Diagnostic(str(job.src), None, f"{slide.name}: 図形にできなかったので、絵として置いた（{e}）", "PPTX_AS_PICTURE")]
+    # What the boxes and straight arrows show that dot's curves did not, and what was
+    # left out: said as notes, since nothing in the DOT source can change them.
+    said: list[str] = []
+    for note in converted_notes:
+        if note not in said:
+            said.append(note)
+    return True, [Diagnostic(str(job.src), None, f"{slide.name}（図形）: {n}。PowerPoint で直せる", "PPTX_SHAPES_NOTE") for n in said]
 
 
 def _engine_layout_problems(job: Job, outputs: list[Path]) -> list[Diagnostic]:

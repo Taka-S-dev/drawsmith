@@ -66,11 +66,14 @@ def describe() -> dict:
     return {
         "engines": {
             a.name: {
-                # pptx for the engines that draw pictures: a slide holding the picture (SVG, with its PNG).
+                # pptx for the engines that draw pictures: a slide holding the picture (SVG, with its PNG);
+                # Graphviz's is its layout as boxes and arrows that can be edited.
                 "extensions": list(a.extensions), "formats": list(a.formats) + (["pptx"] if a.name in PICTURE_SLIDE_ENGINES else []),
                 "several_figures": a.numbered, "cached": a.cacheable,
                 # A script is code: drawn only with --allow-script (allow_scripts=True).
                 "runs_code": a.name == "matplotlib",
+                # What a pptx holds: boxes and arrows to edit, a chart to edit, or a picture.
+                "pptx": {"graphviz": "shapes", "shapes": "shapes", "chart": "chart"}.get(a.name, "picture" if a.name in PICTURE_SLIDE_ENGINES else None),
             }
             for a in ADAPTERS
         },

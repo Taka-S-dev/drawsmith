@@ -123,6 +123,18 @@ class GraphvizAdapter(Adapter):
         return float(m.group(1)) / 72 if m else 0.0
 
 
+def layout_of(src: Path, options: Options) -> tuple[dict, str]:
+    """dot's layout of the source (-Tjson) and the source itself. Only the font is
+    added: colours the source does not set are left to the theme of the slide."""
+    import json
+
+    text = read_source(src)
+    GraphvizAdapter._check_safe(src, text)
+    data = _with_default_font(text, ",".join(options.fonts)).encode("utf-8")
+    out, _ = GraphvizAdapter._dot(["-Tjson"], data, src, options.timeout)
+    return json.loads(out.decode("utf-8")), text
+
+
 def _with_default_font(text: str, font: str, deck=None) -> str:
     """Put font (and, with a deck theme, colour) defaults right after the graph's opening brace.
 

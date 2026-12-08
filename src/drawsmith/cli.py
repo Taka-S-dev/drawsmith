@@ -24,7 +24,7 @@ def main(argv: list[str] | None = None) -> int:
 
     p_render = sub.add_parser("render", help="図の文字のファイルを描く")
     p_render.add_argument("files", nargs="+", type=Path, help="図の文字のファイル（.mmd .puml .dot .py .shapes.json .chart.json）、または図のブロックを含む .md")
-    p_render.add_argument("--format", default=",".join(DEFAULT_FORMATS), help="出力形式をカンマ区切りで（既定: svg,png）。図形（.shapes.json）は drawio・pptx、グラフ（.chart.json）は pptx・xlsx、Mermaid・PlantUML・Graphviz・matplotlib は pptx（図を絵として置いたスライド）も出せる")
+    p_render.add_argument("--format", default=",".join(DEFAULT_FORMATS), help="出力形式をカンマ区切りで（既定: svg,png）。図形（.shapes.json）は drawio・pptx、グラフ（.chart.json）は pptx・xlsx、Graphviz は pptx（直せる箱と矢印のスライド）、Mermaid・PlantUML・matplotlib は pptx（図を絵として置いたスライド）も出せる")
     p_render.add_argument("--out", type=Path, help="出力先のフォルダ（既定: 図の文字と同じフォルダ）")
     p_render.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT, help="1 つの図にかける時間の上限（秒）")
     p_render.add_argument(

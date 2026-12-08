@@ -20,7 +20,9 @@ try:
 except ImportError:
     HAVE_PPTX = False
 
-DOT = 'digraph { rankdir=LR; node [shape=box]; 受付 -> 審査 [label="書類"]; 審査 -> 承認; }'
+# An HTML-like label has no box to stand for it, so this Graphviz figure is placed as a
+# picture (one without becomes boxes and arrows: test_graphviz_shapes.py).
+DOT = 'digraph { rankdir=LR; node [shape=box]; 受付 [label=<受付>]; 受付 -> 審査 [label="書類"]; 審査 -> 承認; }'
 
 
 @unittest.skipIf(GraphvizAdapter().missing() or not HAVE_PPTX, "Graphviz か python-pptx がない")
