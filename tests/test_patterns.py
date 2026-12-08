@@ -145,7 +145,12 @@ class SequenceLayoutTest(unittest.TestCase):
         codes = [w.code for w in d.warnings]
         self.assertEqual(codes.count("PATTERN_OVERFLOW"), 1)
         self.assertFalse(any("canvas" in str(w) for w in d.warnings))
-        self.assertIn('width="8cm"', d.svg)
+        # Drawn whole, not cut at 8 cm: steps past the edge would be handed over missing.
+        self.assertNotIn('width="8cm"', d.svg)
+        self.assertIn("全体を描いた", next(str(w) for w in d.warnings if w.code == "PATTERN_OVERFLOW"))
+        width = float(re.search(r'viewBox="[-\d.]+ [-\d.]+ ([\d.]+)', d.svg).group(1))
+        right = max(b["box"].x + b["box"].w for b in d.layout["boxes"])
+        self.assertLessEqual(right, width)
 
     def test_an_overflow_says_what_fits_and_each_way_is_right(self):
         # The advice is worked out by laying the figure out again: the text size it names

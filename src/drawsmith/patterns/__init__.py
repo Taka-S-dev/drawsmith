@@ -87,22 +87,27 @@ def expand(data: dict, text: str, file: str, mode: str = "present") -> tuple[dic
     x0, y0, x1, y1 = _bounds(figure.items, tokens)
     _shift(figure.items, -x0, -y0)
     used = (x1 - x0, y1 - y0)
+    overflow = bool(size) and (used[0] > area[0] + 1 or used[1] > area[1] + 1)
     if size:
         used_w, used_h = used
-        if used_w > area[0] + 1 or used_h > area[1] + 1:
+        if overflow:
             need_w, need_h = (used_w + 2 * margin) / PX_PER_CM, (used_h + 2 * margin) / PX_PER_CM
             src.warning(
                 figure, src.line_of("size"),
                 f"指定の大きさ（{size[0]:g} × {size[1]:g} cm）に収まらない（{need_w:.1f} × {need_h:.1f} cm 要る）。"
+                "切らずに全体を描いたので、図は指定より大きい。"
                 + _ways_to_fit(module, name, data, text, file, pt, size),
                 "PATTERN_OVERFLOW",
             )
+    if size and not overflow:
         # Centred in the area (a figure smaller than its area does not hug a corner).
         dx = margin + max(0.0, (area[0] - used_w) / 2)
         dy = margin + max(0.0, (area[1] - used_h) / 2)
         _shift(figure.items, dx, dy)
         out = {"items": figure.items, "font_size": round(tokens.body, 2), "size": list(size)}
     else:
+        # Too large for its size, it is drawn whole: steps cut off at the edge
+        # would be handed over missing, with nothing in the picture to say so.
         out = {"items": figure.items, "font_size": round(tokens.body, 2), "canvas": {"padding": round(tokens.em(0.6), 2)}}
     if "alt" in data:
         out["alt"] = data["alt"]  # checked with the drawing's other top-level keys
