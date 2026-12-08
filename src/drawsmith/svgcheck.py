@@ -49,7 +49,9 @@ def _problems(svg: bytes, engine: str) -> list[tuple[str, str]]:
     lines: list[dict] = []
     # Mermaid centres a flowchart box's text in its style sheet, not on the text.
     centred = bool(re.search(rb"\.node \.label text[^{]*\{[^}]*text-anchor\s*:\s*middle", svg))
-    _walk(root, IDENTITY, default_size, {"centred": centred}, texts, lines, engine)
+    owners = {"centred": centred, "order": 0, "covers": []}
+    _walk(root, IDENTITY, default_size, owners, texts, lines, engine)
+    covers = owners["covers"]
     found: list[tuple[str, str]] = []
 
     for line in lines:
@@ -60,6 +62,8 @@ def _problems(svg: bytes, engine: str) -> list[tuple[str, str]]:
             if text["owner"] is None and any(_distance(end, text["box"]) <= text["size"] * 1.5 for end in ends):
                 continue  # the name of a box the line starts or ends at (another line's label is not)
             box = _trimmed(text["box"])
+            if box is not None and any(c["order"] > line["order"] and _inside(box, c["box"]) for c in covers):
+                continue  # a filled shape drawn later (a note, a box) hides the line under the text
             if box is not None and any(_segment_hits(p, q, box) for p, q in zip(line["points"], line["points"][1:])):
                 found.append(("LINE_OVER_TEXT", f"線（{line['name']}）が文字「{text['text']}」の上を通っている"))
     for i, a in enumerate(texts):
@@ -125,12 +129,23 @@ def _walk(node, matrix: Matrix, size: float, owners: dict, texts: list, lines: l
     size = _size_of(node, size)
     classes = (node.get("class") or "").split()
     within = within | set(classes)
+    owners["order"] = owners.get("order", 0) + 1
+    if "covers" in owners and tag in ("rect", "path", "polygon", "ellipse", "circle") and _filled(node):
+        corners = _outline(node, tag)
+        if corners:
+            placed = [_apply(matrix, p) for p in corners]
+            xs, ys = [p[0] for p in placed], [p[1] for p in placed]
+            owners["covers"].append({"box": (min(xs), min(ys), max(xs), max(ys)), "order": owners["order"]})
     if engine == "graphviz" and tag == "g" and "edge" in classes:
         title = node.find(f"{_NS}title")
         edge_name = title.text.replace("->", " → ").replace("--", " — ") if title is not None and title.text else "線"
         owner = node.get("id") or edge_name
     if engine == "mermaid" and tag == "g" and "label" in classes and node.get("data-id"):
         owner = node.get("data-id")  # an edge label: its edge's path has the id <figure>-<data-id>
+    if engine == "plantuml" and tag == "g" and ("message" in classes or "link" in classes):
+        # A message or a link holds its line and its own labels together.
+        owner = node.get("id") or f"{tag}-{len(lines)}"
+        edge_name = "やりとり" if "message" in classes else "線"
 
     if tag == "text":
         centred = owners.get("centred") and {"node", "label"} <= within
@@ -148,12 +163,52 @@ def _walk(node, matrix: Matrix, size: float, owners: dict, texts: list, lines: l
                 name = _mermaid_edge_name(own)
             else:
                 own, name = owner, edge_name or "線"
-            lines.append({"points": [_apply(matrix, p) for p in points], "owner": own, "name": name})
+            lines.append({"points": [_apply(matrix, p) for p in points], "owner": own, "name": name, "order": owners.get("order", 0)})
     if tag == "line" and engine == "mermaid" and ("actor-line" in classes or "actor-line" in (node.get("class") or "")):
         points = [(_float(node.get("x1")), _float(node.get("y1"))), (_float(node.get("x2")), _float(node.get("y2")))]
-        lines.append({"points": [_apply(matrix, p) for p in points], "owner": None, "name": "生存線"})
+        lines.append({"points": [_apply(matrix, p) for p in points], "owner": None, "name": "生存線", "order": owners.get("order", 0)})
+    if tag == "line" and engine == "plantuml" and ("participant-lifeline" in within or "message" in within):
+        points = [(_float(node.get("x1")), _float(node.get("y1"))), (_float(node.get("x2")), _float(node.get("y2")))]
+        lifeline = "participant-lifeline" in within
+        lines.append({"points": [_apply(matrix, p) for p in points], "owner": None if lifeline else owner,
+                      "name": "生存線" if lifeline else edge_name or "やりとり", "order": owners.get("order", 0)})
     for child in node:
         _walk(child, matrix, size, owners, texts, lines, engine, owner, edge_name, within)
+
+
+def _filled(node) -> bool:
+    """Whether the shape is painted over what is under it (not "none", not transparent)."""
+    fill = node.get("fill") or _style(node, "fill")
+    if fill is None or fill.strip().lower() in ("none", "transparent"):
+        return False
+    for name in ("fill-opacity", "opacity"):
+        value = node.get(name) or _style(node, name)
+        try:
+            if value is not None and float(value) < 0.5:
+                return False
+        except ValueError:
+            pass
+    return True
+
+
+def _outline(node, tag: str) -> list[tuple[float, float]]:
+    """Points enough to bound the shape (its corners, or its path's points)."""
+    if tag == "rect":
+        x, y, w, h = (_float(node.get(k)) for k in ("x", "y", "width", "height"))
+        return [(x, y), (x + w, y + h)] if w > 0 and h > 0 else []
+    if tag in ("ellipse", "circle"):
+        cx, cy = _float(node.get("cx")), _float(node.get("cy"))
+        rx = _float(node.get("rx") or node.get("r"))
+        ry = _float(node.get("ry") or node.get("r"))
+        return [(cx - rx, cy - ry), (cx + rx, cy + ry)] if rx > 0 and ry > 0 else []
+    if tag == "polygon":
+        values = [float(v) for v in re.findall(r"-?[\d.]+(?:e-?\d+)?", node.get("points") or "")]
+        return list(zip(values[0::2], values[1::2]))
+    return _path_points(node.get("d") or "")
+
+
+def _inside(inner, outer) -> bool:
+    return outer[0] <= inner[0] and outer[1] <= inner[1] and inner[2] <= outer[2] and inner[3] <= outer[3]
 
 
 def _is_line(node, classes: list[str], engine: str, owner) -> bool:

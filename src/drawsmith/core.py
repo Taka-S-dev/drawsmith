@@ -1384,10 +1384,20 @@ def _editable_graphviz(job: Job, slide: Path, title: str, template: str | None) 
     return True, [Diagnostic(str(job.src), None, f"{slide.name}（図形）: {n}。PowerPoint で直せる", "PPTX_SHAPES_NOTE") for n in said]
 
 
+def _plantuml_sequence(job: Job) -> bool:
+    """Whether a PlantUML source is a sequence diagram (participants and messages)."""
+    try:
+        text = job.src.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return False
+    return bool(re.search(r"^\s*(participant|actor|boundary|control|entity|database|collections|queue)\b", text, re.M)) or bool(
+        re.search(r"^\s*\S+\s*-+>>?\s*\S+\s*:", text, re.M))
+
+
 def _engine_layout_problems(job: Job, outputs: list[Path]) -> list[Diagnostic]:
     """What a reader would see wrong in a figure Mermaid or Graphviz laid out: lines
     through text, text on text, text cut off (svgcheck.py). The engines report none of it."""
-    if job.adapter is None or job.adapter.name not in ("mermaid", "graphviz"):
+    if job.adapter is None or job.adapter.name not in ("mermaid", "graphviz", "plantuml"):
         return []
     from .svgcheck import problems
 
@@ -1406,6 +1416,11 @@ def _engine_layout_problems(job: Job, outputs: list[Path]) -> list[Diagnostic]:
             'ラベルを短くする。隣どうしでかかるなら、1 行目の %%{init: {"sequence": {"actorMargin": 120}}}%% で間を広げる）' if sequence
             else "（ラベルを短くするか、向き〈TD・LR〉を変えるか、図を分ける）"),
         ("mermaid", "TEXT_OVERLAP"): "（ラベルを短くするか、<br> で改行するか、図を分ける）",
+        ("plantuml", "LINE_OVER_TEXT"): (
+            "（やりとりのラベルが、間にいる参加者の生存線にかかっている。やりとりする 2 者が隣り合うように participant の順を変えるか、"
+            "ラベルを短くするか、\\n で改行する）" if _plantuml_sequence(job) else "（ラベルを短くするか、\\n で改行するか、線の向き〈-up-> など〉を変える）"),
+        ("plantuml", "TEXT_OVERLAP"): "（ラベルを短くするか、\\n で改行する）",
+        ("plantuml", "TEXT_CLIPPED"): "（ラベルを短くするか、\\n で改行する）",
     }
     found: list[Diagnostic] = []
     for path in outputs:

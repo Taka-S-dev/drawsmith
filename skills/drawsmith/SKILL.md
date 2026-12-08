@@ -77,8 +77,8 @@ Mermaid などの図は絵として貼られ、資料の色と合わず、スラ
 4. **エラーなら直す。** エラーは `ファイル:行: 内容` の形で返る（`--json` では `errors[].line` と `errors[].message`）。
    その行を直して 3 に戻る。図形とグラフの JSON は、知らない項目（`font_szie` のような書き間違い）もエラーになり、近い名前を教える
 5. **注意と PNG を見て確かめる。**
-   - 結果の「注意」（`warnings`）を読む。Mermaid（フローチャート・状態図・シーケンス図）と Graphviz の図では、線が文字の上を通っている（`LINE_OVER_TEXT`）、
-     文字どうしが重なっている（`TEXT_OVERLAP`）、文字が図の外で切れる（`TEXT_CLIPPED`）が出る。それ以外の Mermaid の図と PlantUML は道具が見ないので、PNG で確かめる。
+   - 結果の「注意」（`warnings`）を読む。Mermaid（フローチャート・状態図・シーケンス図）・Graphviz・PlantUML の図では、線が文字の上を通っている（`LINE_OVER_TEXT`）、
+     文字どうしが重なっている（`TEXT_OVERLAP`）、文字が図の外で切れる（`TEXT_CLIPPED`）が出る。それ以外の Mermaid の図は道具が見ないので、PNG で確かめる。
      Graphviz では、属性の書き間違い（`labl=`・`rankdr=` など。dot は黙って無視する）も `UNKNOWN_ATTRIBUTE` で候補つきで出る。
      図形では、文字のはみ出し、箱の重なり、線が箱の上を通っている、ラベルや文字が箱や囲みの線にかかっている、フリーハンドの線が文字にかかっている、塗った形が箱や文字を隠している、が行番号つきで出る。
      matplotlib の `Glyph ... missing` は字が □ で表示されているしるし

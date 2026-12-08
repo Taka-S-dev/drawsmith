@@ -51,6 +51,33 @@ class ReadTest(unittest.TestCase):
 
 
 @unittest.skipIf(GraphvizAdapter().missing(), "Graphviz がない")
+def plantuml(note: bool) -> bytes:
+    """A PlantUML sequence diagram as it writes it: the lifelines first, then a
+    message whose label spans the middle participant, or a note over its lifeline."""
+    over = (
+        '<path d="M80,60 L80,90 L200,90 L200,60 Z" fill="#FEFFDD"/><text x="90" y="80" font-size="13">監査ログも書く</text>'
+        if note else
+        '<g class="message" id="msg1"><line x1="20" y1="80" x2="250" y2="80"/><text x="30" y="75" font-size="13">在庫を問い合わせる長い文</text></g>'
+    )
+    return (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 200">'
+        '<g class="participant-lifeline" id="p1"><rect x="16" y="40" width="8" height="140" fill="#000" fill-opacity="0"/>'
+        '<line x1="20" y1="40" x2="20" y2="180"/></g>'
+        '<g class="participant-lifeline" id="p2"><line x1="120" y1="40" x2="120" y2="180"/></g>'
+        '<g class="participant-lifeline" id="p3"><line x1="250" y1="40" x2="250" y2="180"/></g>'
+        + over + "</svg>"
+    ).encode("utf-8")
+
+
+class PlantUmlTest(unittest.TestCase):
+    def test_a_lifeline_through_a_message_label_is_found(self):
+        found = problems(plantuml(note=False), "plantuml")
+        self.assertIn(("LINE_OVER_TEXT", "線（生存線）が文字「在庫を問い合わせる長い文」の上を通っている"), found)
+
+    def test_a_note_drawn_over_a_lifeline_hides_it(self):
+        self.assertEqual(problems(plantuml(note=True), "plantuml"), [])
+
+
 class GraphvizTest(TempDirCase):
     def test_a_clean_figure_has_no_warning(self):
         src = self.write("流れ.dot", 'digraph { rankdir=LR; node [shape=box]; 受付 -> 審査 [label="書類"]; 審査 -> 承認 [label="OK"]; '
