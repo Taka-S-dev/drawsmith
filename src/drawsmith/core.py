@@ -630,6 +630,8 @@ def render_many(
             cached = _cached(job, fit)
             if cached is not None:
                 job_results[i] = cached
+                if fit is not None:
+                    _remember_asked(job, fit)
     _draw([(i, job) for i, job in pending if i not in job_results], job_results, fit, force)
 
     results: list[Result] = []
@@ -1219,6 +1221,8 @@ def _finish(result: Result, job: Job, staging: Path, staged_base: Path, outcome,
     def update(record) -> None:
         record.put(job.out_base.name, job.src, job.adapter.name, job.key, job.source_hash, outputs, report, depends)
         history[:] = _remember_growth(record.record(job.out_base.name), text_size, measured, shape)
+        if fit is not None:
+            record.record(job.out_base.name)["asked"] = _asked(job, fit)
 
     try:
         published = _commit(folder, staging, outputs, job.src, force, update)
@@ -1232,6 +1236,29 @@ def _finish(result: Result, job: Job, staging: Path, staged_base: Path, outcome,
     result.outputs = [str(p) for p in published]
     _apply_report(result, job, report, fit, history)
     return False
+
+
+def _asked(job: Job, fit: str) -> dict:
+    """Where the figure was last asked to go, and how small its text may be
+    there: verify judges the recorded sizes against it again."""
+    return {"fit": fit, "min_pt": job.min_pt, "mode": job.mode}
+
+
+def _remember_asked(job: Job, fit: str) -> None:
+    """Record the destination asked for on a drawing taken from the cache (its
+    outputs are not written again, so the record is written on its own)."""
+    from .manifest import Manifest, ManifestError, locked
+
+    folder = job.out_base.parent
+    try:
+        with locked(folder):
+            manifest = Manifest.load(folder)
+            record = manifest.record(job.out_base.name)
+            if record is not None and record.get("asked") != _asked(job, fit):
+                record["asked"] = _asked(job, fit)
+                manifest.save()
+    except (ManifestError, OSError):
+        pass  # what verify checks the size against stays as it was; the drawing is fine
 
 
 def _remember_growth(record: dict, text_size: float | None, measured: dict, shape: str | None = None) -> list:

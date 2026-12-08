@@ -146,18 +146,40 @@ def _verify_source(
         status = "ok"
     report["problems"] += [f"{Path(o['file']).name}: {p}" for o in report["outputs"] for p in o["problems"]]
     # What the drawing was warned about when it was drawn (overlaps, overflow...):
-    # fresh and intact is not the same as readable. The --fit verdict is not among
-    # them: it depends on where the figure goes, given when it is drawn.
+    # fresh and intact is not the same as readable. Text too small for where it
+    # goes is judged again from the sizes recorded, against the destination and
+    # smallest size last asked for (render --fit, --min-pt, --mode).
     keys = {entry.get("key") for name, entry in entries if manifest.is_current(record, entry)}
     seen: list[str] = []
     for key in keys:
         for warning in record.get("reports", {}).get(key, {}).get("warnings", []):
             if isinstance(warning, dict) and warning.get("message") and warning["message"] not in seen:
                 seen.append(warning["message"])
+        seen += [m for m in _too_small(record, key) if m not in seen]
     report["warnings"] = seen
     report["status"] = status
     report["ok"] = status == "ok" and bool(report["outputs"])
     return report
+
+
+def _too_small(record: dict, key: str) -> list[str]:
+    """The outputs whose text is too small where the figure was last asked to go."""
+    from .fit import judge
+
+    asked = record.get("asked")
+    if not isinstance(asked, dict) or not isinstance(asked.get("fit"), str):
+        return []
+    measured = record.get("reports", {}).get(key, {}).get("fit", {}).get(asked["fit"], [])
+    found = []
+    for entry in measured if isinstance(measured, list) else []:
+        try:
+            judged = judge(entry, asked["fit"], asked.get("min_pt"), "直し方は、同じ指定で render したときの注意に出る", asked.get("mode") or "present")
+        except (KeyError, TypeError, ValueError):
+            continue
+        if judged["status"] == "fail":
+            asked_for = f"render --fit {asked['fit']}" + (f" --min-pt {asked['min_pt']:g}" if asked.get("min_pt") else "") + (" --mode read" if asked.get("mode") == "read" else "")
+            found.append(f"{entry.get('file')}: {judged['message']}（{asked_for} で頼まれた貼り先）")
+    return found
 
 
 # ---------------------------------------------------------------- opening

@@ -411,6 +411,21 @@ class VerifyWarningsTest(TempDirCase):
             self.assertEqual(main(["render", str(src), "--format", "svg", "--strict"]), 1)
         self.assertTrue(out.getvalue().startswith("NG  "), out.getvalue())
 
+    def test_text_too_small_where_it_was_asked_to_go_fails_strict(self):
+        # A figure that failed render --fit ... --strict must not pass verify --strict,
+        # even when the --fit came on a drawing taken from the cache.
+        steps = {"pattern": "steps", "steps": [{"text": f"手順 {i}", "detail": "説明の文がここに入る"} for i in range(1, 8)]}
+        src = self.write("手順.shapes.json", json.dumps(steps, ensure_ascii=False))
+        render(src, formats=["svg"])
+        self.assertEqual(verify(src)["warnings"], [])
+        again = render(src, formats=["svg"], fit="slide", min_pt=40)
+        self.assertTrue(again.cached)
+        [message] = verify(src)["warnings"]
+        self.assertIn("40 pt より小さく", message)
+        self.assertIn("render --fit slide --min-pt 40", message)
+        render(src, formats=["svg"], fit="slide", min_pt=6)  # asked again, more loosely
+        self.assertEqual(verify(src)["warnings"], [])
+
     def test_options_that_would_do_nothing_say_so(self):
         src = self.write("図.shapes.json", box("受付"))
         result = render(src, formats=["svg"], min_pt=18)  # nothing measured without --fit
