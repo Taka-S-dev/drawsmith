@@ -130,16 +130,50 @@ def first_part(data: dict, n: int) -> dict:
     """The first n steps as a figure of their own, for working out where a flow too
     long for its size can be split: a way out to a step left for the next figure
     ends at one marked "continued" instead."""
-    kept = [dict(s) if isinstance(s, dict) else {"text": s} for s in data["steps"][:n]]
-    ids = {s.get("id", f"#{i}") for i, s in enumerate(kept)}
+    kept, carried, onward = _split(data, n)
+    if kept is None:
+        return None
     gone = "_continued"
+    ids = {s.get("id") for s in kept + carried}
     for step in kept:
         for key in ("yes", "no", "next"):
             if isinstance(step.get(key), str) and step[key] not in ids:
                 step[key] = gone
-    if any(step.get(key) == gone for step in kept for key in ("yes", "no", "next")):
-        kept.append({"id": gone, "text": "（次の図へ）", "end": True})
-    return {**data, "steps": kept}
+    if onward:
+        carried = carried + [{"id": gone, "text": "（次の図へ）", "end": True}]
+    return {**data, "steps": kept + carried}
+
+
+def _split(data: dict, n: int):
+    """(the first n steps, the ends further on that they lead to, the ids of
+    the other steps further on they lead to). Ends are written last in most
+    flows, so the first figure takes the ends its decisions reach. (None, ...)
+    when what is left for the next figure would be only ends."""
+    steps = [dict(s) if isinstance(s, dict) else {"text": s} for s in data["steps"]]
+    kept, later = steps[:n], steps[n:]
+    by_id = {s["id"]: s for s in later if isinstance(s.get("id"), str)}
+    targets = [s[key] for s in kept for key in ("yes", "no", "next") if isinstance(s.get(key), str)]
+    carried = [by_id[t] for t in dict.fromkeys(targets) if t in by_id and by_id[t].get("end")]
+    onward = [t for t in dict.fromkeys(targets) if t in by_id and not by_id[t].get("end")]
+    if all(s.get("end") for s in later):
+        return None, [], []
+    return kept, carried, onward
+
+
+def part_note(data: dict, n: int) -> str:
+    """What the first figure of a split takes besides its first n steps, and how
+    its lines to later steps end: what makes the advice workable as written."""
+    kept, carried, onward = _split(data, n)
+    if kept is None:
+        return ""
+    notes = []
+    if carried:
+        names = "・".join(f"「{s.get('text', s.get('id'))}」" for s in carried)
+        notes.append(f"1 枚目には、そこから行く終わり（{names}）も入れる")
+    if onward:
+        names = "・".join(f"「{t}」" for t in onward)
+        notes.append(f"1 枚目で後ろの手順（{names}）へ行く線は、{{\"id\": \"続き\", \"text\": \"次の図へ\", \"end\": true}} のような終わりを足してつなぐ")
+    return "".join(f"。{note}" for note in notes)
 
 
 def layout(src: Source, data: dict, fig: Figure, area) -> None:

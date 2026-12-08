@@ -985,10 +985,13 @@ def _pattern_advice(job: Job, destination: str, target: float) -> str:
     if split is None:
         return same + "項目を減らすか、図を分ける"
     key, first = split
-    from .patterns import _numbering_note
+    from .patterns import _numbering_note, part_note
 
     data = json.loads(text)
-    return same + f"図を分ける：{key} の最初の {first} 個までなら、{place.label}に {target:g} pt で収まる（残りは次の図へ）" + _numbering_note(data, first)
+    return (
+        same + f"図を分ける：{key} の最初の {first} 個までなら、{place.label}に {target:g} pt で収まる（残りは次の図へ）"
+        + part_note(data, first) + _numbering_note(data, first)
+    )
 
 
 _MERMAID_ARROW = re.compile(r"\s*(?:<?[-=.]{2,}[>xo]?|--[^-]*?-->|==[^=]*?==>)\s*(?:\|[^|]*\|)?\s*")

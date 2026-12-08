@@ -140,7 +140,7 @@ def _ways_to_fit(module, name: str, data: dict, text: str, file: str, pt: float,
         ways.append(f"font_size を {smaller} にすれば収まる")
     split = _first_that_fit(module, name, data, text, file, pt, size)
     if split is not None:
-        ways.append(f"分けるなら、{split[0]} の最初の {split[1]} 個までがこの大きさの 1 枚に収まる" + _numbering_note(data, split[1]))
+        ways.append(f"分けるなら、{split[0]} の最初の {split[1]} 個までがこの大きさの 1 枚に収まる" + part_note(data, split[1]) + _numbering_note(data, split[1]))
     ways.append("size を大きくする" if ways else "font_size を小さくするか、size を大きくするか、図を分ける")
     return "。".join(ways[:-1] + [("または " if len(ways) > 1 else "") + ways[-1]])
 
@@ -156,6 +156,14 @@ def _first_that_fit(module, name: str, data: dict, text: str, file: str, pt: flo
     # Two or more to a figure: one step a slide is not a way to split.
     first = next((n for n in range(len(entries) - 1, 1, -1) if _fits(module, cut(data, n), text, file, pt, size)), None)
     return (key, first) if first is not None else None
+
+
+def part_note(data: dict, first: int) -> str:
+    """What else the first figure of a split takes (a flow's ends its decisions
+    reach), so the advice can be followed as written; "" for most patterns."""
+    module = _modules().get(data.get("pattern"))
+    note = getattr(module, "part_note", None)
+    return note(data, first) if note else ""
 
 
 def _numbering_note(data: dict, first: int) -> str:

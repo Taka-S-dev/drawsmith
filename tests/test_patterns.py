@@ -388,6 +388,44 @@ class NumberFromTest(unittest.TestCase):
         self.assertIn(f'"number_from": {first + 1} で番号を続ける', warning.message)
 
 
+class FlowSplitTest(unittest.TestCase):
+    """Advice to split a flow can be followed as written: a first part that
+    stops before the ends its decisions reach would point at steps it lacks."""
+
+    LOGIN = {"pattern": "flow", "numbered": True, "size": [30, 14], "font_size": 24, "steps": [
+        {"text": "ログイン画面を開く"}, {"text": "ID とパスワードを入力する"},
+        {"id": "q1", "text": "パスワードが正しい？", "no": "fail"},
+        {"id": "q2", "text": "二要素認証に成功？", "no": "lock"},
+        {"text": "セッションを作る"}, {"text": "監査ログに書く"},
+        {"id": "ok", "text": "ホーム画面へ", "end": True, "style": "success"},
+        {"id": "fail", "text": "エラーを表示", "end": True, "style": "danger"},
+        {"id": "lock", "text": "アカウントをロック", "end": True, "style": "warning"},
+    ]}
+
+    def test_the_first_part_takes_the_ends_it_reaches_and_draws(self):
+        [warning] = [w for w in drawn(self.LOGIN).warnings if w.code == "PATTERN_OVERFLOW"]
+        first = int(re.search(r"steps の最初の (\d+) 個まで", warning.message).group(1))
+        kept = self.LOGIN["steps"][:first]
+        reached = {s[k] for s in kept for k in ("yes", "no") if k in s}
+        ends = [s for s in self.LOGIN["steps"][first:] if s.get("id") in reached]
+        for end in ends:
+            self.assertIn(f"「{end['text']}」", warning.message)
+        drawn({**self.LOGIN, "steps": kept + ends})  # as advised: no step pointing nowhere
+
+    def test_a_line_to_a_later_step_is_told_how_to_end(self):
+        from drawsmith.patterns import part_note
+
+        data = {"pattern": "flow", "steps": [{"text": "a"}, {"id": "q", "text": "b?", "no": "d"}, {"text": "c"}, {"id": "d", "text": "d"}]}
+        self.assertIn("「d」", part_note(data, 2))
+        self.assertIn("次の図へ", part_note(data, 2))
+
+    def test_a_cut_that_leaves_only_ends_is_not_offered(self):
+        from drawsmith.patterns.flow import first_part
+
+        self.assertIsNone(first_part(self.LOGIN, 6))  # the rest is three ends the first part reaches or not
+        self.assertIsNotNone(first_part(self.LOGIN, 4))
+
+
 class UnknownKeyTest(unittest.TestCase):
     def test_a_close_guess_comes_with_every_name_there_is(self):
         # kind looks close to id, which means something else: the names allowed are listed too.
