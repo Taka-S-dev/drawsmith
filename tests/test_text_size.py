@@ -96,6 +96,24 @@ class GrowthRecordTest(TempDirCase):
         self.assertTrue(again.cached)
         self.assertEqual(again.warnings[0].message, warning.message)
 
+    def test_a_changed_figure_starts_its_history_again(self):
+        # Twelve boxes at 14 and six at 20 are two figures: set side by side,
+        # they would give a ceiling neither has.
+        long = " -> ".join(f"n{i}" for i in range(12))
+        src = self.write("図.dot", "digraph { rankdir=LR; node [fontsize=14]; " + long + " }")
+        render(src, formats=["svg"], fit="slide", min_pt=40)
+        short = " -> ".join(f"n{i}" for i in range(6))
+        src.write_text("digraph { rankdir=LR; node [fontsize=20]; " + short + " }", encoding="utf-8")
+        result = render(src, formats=["svg"], fit="slide", min_pt=40)
+        [warning] = [w for w in result.warnings if w.code == "TEXT_TOO_SMALL"]
+        self.assertNotIn("回の描画から見積もり", warning.message)
+        self.assertIn("2 回分からこの図の上限を見積もって", warning.message)
+        # The size alone changed: now the two drawings are set side by side.
+        src.write_text("digraph { rankdir=LR; node [fontsize=24]; " + short + " }", encoding="utf-8")
+        result = render(src, formats=["svg"], fit="slide", min_pt=40)
+        [warning] = [w for w in result.warnings if w.code == "TEXT_TOO_SMALL"]
+        self.assertIn("2 回の描画から見積もり", warning.message)
+
 
 @unittest.skipIf(GraphvizAdapter().missing(), "Graphviz がない")
 class MinPtTest(TempDirCase):

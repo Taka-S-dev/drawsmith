@@ -821,38 +821,54 @@ _DEFAULT_TEXT = {"mermaid": 16.0, "graphviz": 14.0, "plantuml": 14.0, "matplotli
 def _text_size(job: Job) -> float | None:
     """The text size the source sets (or the engine's default when it sets none),
     in the unit the source writes it in: what larger sizes are worked out from."""
+    return _text_size_and_rest(job)[0]
+
+
+def _text_size_and_rest(job: Job) -> tuple[float | None, str | None]:
+    """The text size the source sets (see _text_size), and a fingerprint of the
+    rest of the source: two drawings with the same fingerprint differ only in
+    their text size, so how their text came out can be set side by side."""
+    import hashlib
+
     engine = job.adapter.name if job.adapter is not None else ""
     try:
         text = job.src.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError):
-        return None
-    found = None
+        return None, None
+    found, rest = None, text
+
+    def without(pattern: str, flags: int = 0) -> None:
+        nonlocal found, rest
+        match = re.search(pattern, text, flags)
+        if match:
+            found = match.group(1)
+            rest = text[: match.start(1)] + "#" + text[match.end(1):]
+
     if engine == "mermaid":
-        match = re.search(r"""["']?fontSize["']?\s*:\s*["']?(\d+(?:\.\d+)?)""", "\n".join(l for l in text.splitlines() if l.strip().startswith("%%{")))
-        found = match.group(1) if match else None
+        without(r"""(?m)^[ \t]*%%\{[^\n]*?["']?fontSize["']?\s*:\s*["']?(\d+(?:\.\d+)?)""")
     elif engine == "plantuml":
-        match = re.search(r"skinparam\s+defaultFontSize\s+(\d+(?:\.\d+)?)", text, re.IGNORECASE)
-        found = match.group(1) if match else None
+        without(r"skinparam\s+defaultFontSize\s+(\d+(?:\.\d+)?)", re.IGNORECASE)
     elif engine == "graphviz":
-        match = re.search(r"node\s*\[[^\]]*?fontsize\s*=\s*\"?(\d+(?:\.\d+)?)", text)
-        found = match.group(1) if match else None
+        without(r"node\s*\[[^\]]*?fontsize\s*=\s*\"?(\d+(?:\.\d+)?)")
     elif engine == "matplotlib":
-        match = re.search(r"""font\.size["']\s*\]\s*=\s*(\d+(?:\.\d+)?)""", text)
-        found = match.group(1) if match else None
+        without(r"""font\.size["']\s*\]\s*=\s*(\d+(?:\.\d+)?)""")
     elif engine in ("shapes", "chart"):
         try:
             data = json.loads(text)
         except ValueError:
             data = None
-        if isinstance(data, dict) and isinstance(data.get("font_size"), (int, float)) and not isinstance(data.get("font_size"), bool):
-            found = data["font_size"]
-        elif isinstance(data, dict) and "pattern" in data:
-            from .patterns import default_pt
+        if isinstance(data, dict):
+            if isinstance(data.get("font_size"), (int, float)) and not isinstance(data.get("font_size"), bool):
+                found = data["font_size"]
+            elif "pattern" in data:
+                from .patterns import default_pt
 
-            found = default_pt(job.mode)  # a pattern's text is 18 pt (12 to read) unless it says otherwise
+                found = default_pt(job.mode)  # a pattern's text is 18 pt (12 to read) unless it says otherwise
+            rest = json.dumps({k: v for k, v in data.items() if k != "font_size"}, sort_keys=True, ensure_ascii=False)
+    shape = hashlib.sha256(rest.encode("utf-8")).hexdigest()[:16]
     if found is not None:
-        return float(found)
-    return _DEFAULT_TEXT.get(engine)
+        return float(found), shape
+    return _DEFAULT_TEXT.get(engine), shape
 
 
 def _growth(points: list[tuple[float, float]]) -> tuple[float, float] | None:
@@ -1160,12 +1176,12 @@ def _finish(result: Result, job: Job, staging: Path, staged_base: Path, outcome,
     folder = job.out_base.parent
     depends = _depends(job.src, meta.get("depends", []))
 
-    text_size = _text_size(job)
+    text_size, shape = _text_size_and_rest(job)
     history: list = []
 
     def update(record) -> None:
         record.put(job.out_base.name, job.src, job.adapter.name, job.key, job.source_hash, outputs, report, depends)
-        history[:] = _remember_growth(record.record(job.out_base.name), text_size, measured)
+        history[:] = _remember_growth(record.record(job.out_base.name), text_size, measured, shape)
 
     try:
         published = _commit(folder, staging, outputs, job.src, force, update)
@@ -1181,13 +1197,15 @@ def _finish(result: Result, job: Job, staging: Path, staged_base: Path, outcome,
     return False
 
 
-def _remember_growth(record: dict, text_size: float | None, measured: dict) -> list:
+def _remember_growth(record: dict, text_size: float | None, measured: dict, shape: str | None = None) -> list:
     """Keep, per figure, the text size the source set and the size its text came
-    out at each destination: two sizes show how far larger text can go."""
-    history = [h for h in record.get("growth", []) if isinstance(h, dict)]
+    out at each destination: two sizes show how far larger text can go. Only
+    drawings of the same figure count: once anything but the text size changes
+    (a box added, the direction turned), the sizes drawn before say nothing about it."""
+    history = [h for h in record.get("growth", []) if isinstance(h, dict) and h.get("shape") == shape]
     if text_size is not None:
         first = {dest: next((e["body_pt"] for e in entries if e.get("kind") == "svg" and e.get("body_pt")), None) for dest, entries in measured.items()}
-        history = [h for h in history if h.get("size") != text_size] + [{"size": text_size, "fit": first}]
+        history = [h for h in history if h.get("size") != text_size] + [{"size": text_size, "fit": first, "shape": shape}]
         history = history[-6:]
     record["growth"] = history
     return history
