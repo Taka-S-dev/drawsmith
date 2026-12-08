@@ -991,8 +991,10 @@ def deck_accents(deck) -> tuple[str, str]:
 
 def accents_of(colors: list[str]) -> tuple[str, str]:
     """(first, second) accent slots from the six accent colours: the first that
-    does not pass for grey, and a second that is neither grey nor red nor green
-    (those mean failure and success), an orange if there is one."""
+    does not pass for grey nor red nor green (those mean failure and success: a
+    flow's first step in the deck's red read as its error end), and a second
+    likewise, an orange if there is one. A deck whose only vivid colour is red
+    keeps it."""
     import colorsys
 
     vivid, hues = [], {}
@@ -1002,8 +1004,11 @@ def accents_of(colors: list[str]) -> tuple[str, str]:
         if saturation * (1 - abs(2 * lightness - 1)) >= 0.2:
             vivid.append(f"accent{n}")
             hues[f"accent{n}"] = hue * 360
-    first = vivid[0] if vivid else "accent1"
-    rest = [s for s in vivid if s != first and not (hues[s] < 20 or hues[s] > 340 or 75 <= hues[s] <= 165)]
+    def meaning(slot: str) -> bool:  # red or green: failure or success
+        return hues[slot] < 20 or hues[slot] > 340 or 75 <= hues[slot] <= 165
+
+    first = next((s for s in vivid if not meaning(s)), vivid[0] if vivid else "accent1")
+    rest = [s for s in vivid if s != first and not meaning(s)]
     orange = [s for s in rest if 20 <= hues[s] <= 55]
     second = (orange or rest or [s for s in vivid if s != first] or ["accent2"])[0]
     return first, second

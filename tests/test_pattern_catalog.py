@@ -298,6 +298,15 @@ class ReviewFindingsTest(unittest.TestCase):
         office = ["#4472C4", "#ED7D31", "#A5A5A5", "#FFC000", "#5B9BD5", "#70AD47"]
         self.assertEqual(accents_of(office), ("accent1", "accent2"))
 
+    def test_first_accent_is_not_red_while_another_will_do(self):
+        # A deck whose accent1 is red: a flow's first step drawn in it read as the error end.
+        from drawsmith.shapes import accents_of
+
+        red_first = ["#C00000", "#4472C4", "#A5A5A5", "#FFC000", "#5B9BD5", "#70AD47"]
+        self.assertEqual(accents_of(red_first)[0], "accent2")
+        only_red = ["#C00000", "#A5A5A5", "#A5A5A5", "#A5A5A5", "#A5A5A5", "#A5A5A5"]
+        self.assertEqual(accents_of(only_red)[0], "accent1")
+
 
 @unittest.skipIf(not HAVE_PPTX, "python-pptx がない")
 class PowerPointFidelityTest(TempDirCase):
