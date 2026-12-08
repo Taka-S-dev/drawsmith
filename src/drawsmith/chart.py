@@ -779,7 +779,44 @@ def _text_clashes(fig, ax, chart: Chart) -> list[tuple[str, str]]:
             if box.overlaps(other_box) and (other, text) not in seen:
                 seen.add((text, other))
                 notes.append(("TEXT_OVERLAP", f"文字「{text}」と「{other}」が重なっている（値のラベルを外す、系列や項目を減らす、名前を短くする）"))
+    if chart.kind == "line":
+        notes += _lines_over_values(ax, renderer)
     return notes
+
+
+def _lines_over_values(ax, renderer) -> list[tuple[str, str]]:
+    """Value labels a line runs through, measured on the drawn chart: where the
+    lines crowd together no side of a point is clear, and such a label is unreadable."""
+    import numpy as np
+
+    # Named by series and category where the label says which (a bare 122 repeats across series).
+    labels = [(f"{t.drawsmith_name}の「{t.get_text()}」" if getattr(t, "drawsmith_name", None) else f"「{t.get_text()}」", t.get_window_extent(renderer).shrunk(0.8, 0.6))
+              for t in ax.texts if t.get_visible() and t.get_text().strip()]
+    paths = []
+    for line in ax.get_lines():
+        xy = ax.transData.transform(np.column_stack(line.get_data()).astype(float))
+        paths.append(xy[~np.isnan(xy).any(axis=1)])
+    hit = []
+    for text, box in labels:
+        for xy in paths:
+            if any(_segment_in_box(p, q, box) for p, q in zip(xy, xy[1:])):
+                hit.append(text)
+                break
+    if not hit:
+        return []
+    shown = "、".join(hit[:5]) + (f" ほか {len(hit) - 5} 個" if len(hit) > 5 else "")
+    return [("LINE_OVER_TEXT", f"値のラベル {shown} に線がかかっている（線が混み合っていて、どちら側にも置けない。"
+             "値は一部の系列だけに付ける〈\"labels\": [\"系列の名前\"]〉か、系列を減らす）")]
+
+
+def _segment_in_box(p, q, box) -> bool:
+    """Whether the segment from p to q passes through the box (sampled)."""
+    for k in range(0, 41):
+        t = k / 40
+        x, y = p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t
+        if box.x0 <= x <= box.x1 and box.y0 <= y <= box.y1:
+            return True
+    return False
 
 
 def _titles(ax) -> list:
@@ -1023,11 +1060,13 @@ def _line(ax, chart: Chart, colors) -> None:
             linewidth=1.5 if faded else 2.5 if chart.highlight else 2, label=series.name, zorder=2 if faded else 3,
         )
         if chart.shows_label(index):
-            for x, v, side in zip(positions, series.values, line_label_sides(chart, index)):
+            for n, (x, v, side) in enumerate(zip(positions, series.values, line_label_sides(chart, index))):
                 if v is not None:
                     offset, ha, va = _SIDE_PLACE[side]
-                    _over_marks(chart, ax.annotate(_value_text(chart, v), (x, v), textcoords="offset points", xytext=offset,
-                                                   ha=ha, va=va, fontsize=chart.font_pt - 2))
+                    label = ax.annotate(_value_text(chart, v), (x, v), textcoords="offset points", xytext=offset,
+                                        ha=ha, va=va, fontsize=chart.font_pt - 2)
+                    label.drawsmith_name = f"{series.name}・{chart.categories[n]}" if n < len(chart.categories) else series.name  # for warnings, not the SVG
+                    _over_marks(chart, label)
     ax.set_xticks(positions, chart.categories)
 
 
@@ -1036,6 +1075,9 @@ def _line(ax, chart: Chart, colors) -> None:
 _SIDE_PLACE = {"t": ((0, 7), "center", "bottom"), "b": ((0, -7), "center", "top"),
                "r": ((7, 0), "left", "center"), "l": ((-7, 0), "right", "center")}
 _LABEL_GAP = 7.0  # points between the point and its label
+# The plot area of a line chart with a legend on top, in points, as the 8 x 4.5
+# inch picture draws it (measured): where a line runs past a label depends on its slope.
+_LABEL_PLOT = (505.0, 255.0)
 
 
 def line_label_sides(chart: Chart, index: int, office: bool = False) -> list[str | None]:
@@ -1045,10 +1087,15 @@ def line_label_sides(chart: Chart, index: int, office: bool = False) -> list[str
     the values on a plot of the picture's size, on the value axis each format draws:
     the picture's spans the values; Office's (office=True) starts from 0 unless the
     values lie close together, so its lines are flatter and its labels sit otherwise."""
-    values = chart.series[index].values
+    return _place_line_labels(chart, office)[index]
+
+
+def _place_line_labels(chart: Chart, office: bool) -> list[list[str | None]]:
+    """Every series' label sides at once, the series in order: a label keeps off
+    its own line, the other series' lines and points, and the labels placed before it."""
     known = [v for s in chart.series for v in s.values if v is not None]
     if not known:
-        return [None] * len(values)
+        return [[None] * len(s.values) for s in chart.series]
     low = chart.y_min if chart.y_min is not None else min(known)
     high = chart.y_max if chart.y_max is not None else max(known)
     if office and not chart.log:
@@ -1064,33 +1111,62 @@ def line_label_sides(chart: Chart, index: int, office: bool = False) -> list[str
     else:
         scale = lambda v: v  # noqa: E731
     span = (high - low) or 1.0
-    step = PLOT_WIDTH_PT / max(1, len(values))
+    count = max((len(s.values) for s in chart.series), default=1)
+    step = _LABEL_PLOT[0] / max(1, count)
 
-    def at(i: int) -> tuple[float, float]:
-        return i * step, (scale(values[i]) - low) / span * PLOT_HEIGHT_PT
+    def at(values: list, i: int) -> tuple[float, float] | None:
+        if not 0 <= i < len(values) or values[i] is None:
+            return None
+        return i * step, (scale(values[i]) - low) / span * _LABEL_PLOT[1]
 
     size = chart.font_pt - 2
-    sides: list[str | None] = []
-    for i, value in enumerate(values):
-        if value is None:
-            sides.append(None)
-            continue
-        x, y = at(i)
-        near = [at(j) for j in (i - 1, i + 1) if 0 <= j < len(values) and values[j] is not None]
-        w, h = len(_value_text(chart, value)) * size * 0.6, size * 1.2
-        boxes = {
-            "t": (x - w / 2, y + _LABEL_GAP, x + w / 2, y + _LABEL_GAP + h),
-            "b": (x - w / 2, y - _LABEL_GAP - h, x + w / 2, y - _LABEL_GAP),
-            "r": (x + _LABEL_GAP, y - h / 2, x + _LABEL_GAP + w, y + h / 2),
-            "l": (x - _LABEL_GAP - w, y - h / 2, x - _LABEL_GAP, y + h / 2),
-        }
-        valley = bool(near) and all(ny > y for _, ny in near)
-        order = ("b", "t", "r", "l") if valley else ("t", "b", "r", "l")
-        # Below the plot is the axis and its category names: a label is not put there.
-        floor = -0.05 * PLOT_HEIGHT_PT
-        crossed = {side: sum(_crosses((x, y), q, box) for q in near) + (2 if box[1] < floor else 0) for side, box in boxes.items()}
-        sides.append(min(order, key=lambda side: (crossed[side], order.index(side))))
-    return sides
+    marker = 3.0  # half a point's marker
+    placed: list[tuple[float, float, float, float]] = []  # labels already put down
+    every: list[list[str | None]] = []
+    for index, series in enumerate(chart.series):
+        values = series.values
+        sides: list[str | None] = []
+        shown = chart.shows_label(index)
+        for i, value in enumerate(values):
+            point = at(values, i)
+            if value is None or point is None or not shown:
+                sides.append(None)
+                continue
+            x, y = point
+            near = [q for q in (at(values, i - 1), at(values, i + 1)) if q is not None]
+            # The other series' lines and points around this one: a label on them is as unreadable.
+            lines, points = [], []
+            for other_index, other in enumerate(chart.series):
+                if other_index == index:
+                    continue
+                around = [at(other.values, j) for j in (i - 1, i, i + 1)]
+                lines += [(p, q) for p, q in zip(around, around[1:]) if p is not None and q is not None]
+                points += [p for p in around if p is not None]
+            w, h = len(_value_text(chart, value)) * size * 0.6, size * 1.2
+            boxes = {
+                "t": (x - w / 2, y + _LABEL_GAP, x + w / 2, y + _LABEL_GAP + h),
+                "b": (x - w / 2, y - _LABEL_GAP - h, x + w / 2, y - _LABEL_GAP),
+                "r": (x + _LABEL_GAP, y - h / 2, x + _LABEL_GAP + w, y + h / 2),
+                "l": (x - _LABEL_GAP - w, y - h / 2, x - _LABEL_GAP, y + h / 2),
+            }
+            valley = bool(near) and all(ny > y for _, ny in near)
+            order = ("b", "t", "r", "l") if valley else ("t", "b", "r", "l")
+            # Below the plot is the axis and its category names: a label is not put there.
+            floor = -0.05 * _LABEL_PLOT[1]
+
+            def cost(box) -> int:
+                hits = sum(_crosses((x, y), q, box) for q in near)
+                hits += sum(_crosses(p, q, box) for p, q in lines)
+                hits += sum(1 for px, py in points if box[0] - marker <= px <= box[2] + marker and box[1] - marker <= py <= box[3] + marker)
+                hits += sum(1 for b in placed if b[0] < box[2] and box[0] < b[2] and b[1] < box[3] and box[1] < b[3])
+                return hits + (2 if box[1] < floor else 0)
+
+            crossed = {side: cost(box) for side, box in boxes.items()}
+            side = min(order, key=lambda s: (crossed[s], order.index(s)))
+            sides.append(side)
+            placed.append(boxes[side])
+        every.append(sides)
+    return every
 
 
 def _crosses(p: tuple[float, float], q: tuple[float, float], box: tuple[float, float, float, float]) -> bool:

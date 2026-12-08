@@ -49,6 +49,16 @@ class SidesTest(unittest.TestCase):
     def test_office_draws_from_0_so_its_lines_are_flat_and_labels_go_above_or_below(self):
         self.assertEqual(set(line_label_sides(chart(RATE), 0, office=True)), {"t", "b"})
 
+    def test_a_label_keeps_off_the_other_series_line(self):
+        # 店舗 12月 1,900 then 1月 1,100; 通販 12月 1,700: above 1,700 is 店舗's peak and its
+        # lines, so the label goes where 店舗 is not.
+        two = {"type": "line", "categories": MONTHS, "labels": True, "y_min": 0, "series": [
+            {"name": "店舗", "values": [1200, 1150, 1300, 1420, 1600, 1380, 1250, 1310, 1900, 1100, 1050, 1400]},
+            {"name": "通販", "values": [800, 820, 900, 950, 1100, 1020, 980, 1150, 1700, 900, 880, 1250]}]}
+        alone = dict(two, series=two["series"][1:])
+        self.assertEqual(line_label_sides(chart(alone), 0)[8], "t")
+        self.assertNotEqual(line_label_sides(chart(two), 1)[8], "t")
+
     def test_values_close_together_keep_the_zoomed_axis_in_office_too(self):
         close = dict(RATE, series=[{"name": "x", "values": [100, 101, 99, 103, 98, 102]}], categories=MONTHS[:6])
         self.assertEqual(line_label_sides(chart(close), 0, office=True), line_label_sides(chart(close), 0))
@@ -78,6 +88,22 @@ class OfficeTest(TempDirCase):
             name = next(n for n in z.namelist() if re.fullmatch(r"xl/charts/chart\d+\.xml", n))
             sheet = z.read(name).decode("utf-8")
         self.assertEqual(len(re.findall(r'<dLbl><idx val="\d+"/><numFmt formatCode="#,##0.0%"/><dLblPos val="[blr]"/>', sheet)), len(moved))
+
+
+@unittest.skipIf(ChartAdapter().missing(), "matplotlib がない")
+class CrowdedLinesTest(TempDirCase):
+    def test_a_label_no_side_of_which_is_clear_is_warned(self):
+        # Where two lines run close and steep, every side of some points is crossed.
+        two = {"type": "line", "categories": MONTHS, "labels": True, "y_min": 0, "series": [
+            {"name": "店舗", "values": [1200, 1150, 1300, 1420, 1600, 1380, 1250, 1310, 1900, 1100, 1050, 1400]},
+            {"name": "通販", "values": [800, 820, 900, 950, 1100, 1020, 980, 1150, 1700, 900, 880, 1250]}]}
+        src = self.write("推移.chart.json", json.dumps(two, ensure_ascii=False))
+        [warning] = [w for w in render(src, formats=["svg"]).warnings if w.code == "LINE_OVER_TEXT"]
+        self.assertIn('"labels": ["系列の名前"]', warning.message)
+        self.assertRegex(warning.message, r"(店舗|通販)・\d+月の「[\d,]+」")  # which series and month, not a bare value
+        one = dict(two, series=two["series"][:1])
+        src = self.write("店舗.chart.json", json.dumps(one, ensure_ascii=False))
+        self.assertNotIn("LINE_OVER_TEXT", [w.code for w in render(src, formats=["svg"]).warnings])
 
 
 if __name__ == "__main__":
