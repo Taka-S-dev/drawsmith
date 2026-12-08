@@ -40,6 +40,15 @@ class JudgeTest(unittest.TestCase):
         self.assertEqual(DESTINATIONS["slide"].min_pt, 12)  # the default is unchanged
 
 
+class PresentHintTest(unittest.TestCase):
+    def test_a_slide_passing_below_18_pt_points_to_min_pt_18(self):
+        entry = {"kind": "svg", "body_pt": 13.0, "limited_by": "height", "reason": ""}
+        self.assertIn("--min-pt 18", judge(entry, "slide", None, None)["message"])
+        self.assertNotIn("--min-pt 18", judge(entry, "slide", 12, None)["message"])  # a floor asked for is the answer
+        self.assertNotIn("--min-pt 18", judge(entry, "page", None, None)["message"])
+        self.assertNotIn("--min-pt 18", judge(dict(entry, body_pt=19.0), "slide", None, None)["message"])
+
+
 class GrowthTest(unittest.TestCase):
     def test_the_ceiling_is_estimated_from_two_sizes(self):
         from drawsmith.core import _growth

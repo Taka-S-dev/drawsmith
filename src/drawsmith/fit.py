@@ -46,6 +46,10 @@ MODES = ("present", "read")
 READ_MIN_PT = {"slide": 10.0, "page": 7.0}
 
 
+# Body text on a slide shown to a room: what --min-pt 18 asks for.
+PRESENT_PT = 18.0
+
+
 def floor_pt(destination: str, mode: str = "present") -> float:
     """The smallest body text that passes at a destination, for a mode."""
     return READ_MIN_PT[destination] if mode == "read" else DESTINATIONS[destination].min_pt
@@ -429,4 +433,8 @@ def judge(entry: dict, destination: str, min_pt: float | None, advice: str | Non
         found = DeckFit(target, entry["body_pt"], entry.get("reason", ""))
     else:
         found = Fit(target, entry["body_pt"], entry.get("limited_by"), entry.get("reason", ""))
-    return {**found.to_dict(), "message": found.message(advice if not found.ok else None)}
+    message = found.message(advice if not found.ok else None)
+    if found.ok and base.name == "slide" and min_pt is None and mode == "present" and found.body_pt is not None and shown_pt(found.body_pt) < PRESENT_PT:
+        # Passing 12 pt is readable as a figure's labels, not from the back of a room.
+        message += f"（投影して見せるスライドなら {PRESENT_PT:g} pt が目安：--min-pt {PRESENT_PT:g} で確かめる）"
+    return {**found.to_dict(), "message": message}
