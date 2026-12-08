@@ -461,12 +461,24 @@ def text_of(src: Source, value, where: str, line: int | None, required: bool = T
 
 
 def entries(src: Source, raw, path: tuple, where: str, keys: set, example: str, low: int = 1, high: int = 99,
-            required: bool = True) -> list[dict]:
+            required: bool = True, split: bool = False, numbered: bool = False) -> list[dict]:
     """A list whose elements are text or {"text": ..., ...}, read into dicts
-    (with "line"), each checked for unknown keys."""
+    (with "line"), each checked for unknown keys. split: a list read in order
+    (steps, events), where too many is told how to make two figures of it."""
     if not isinstance(raw, list) or not low <= len(raw) <= high:
         count = f"{low} から {high} 個" if high < 99 else f"{low} 個以上"
-        src.error(src.at(*path), f"{where}は {count}並べる（{example}）")
+        topic = f"{where} は" if where[-1:].isascii() else f"{where}は"
+        if split and isinstance(raw, list) and len(raw) > high:
+            # Too many for one figure: where to split, so the next try is the last.
+            first = min(high, -(-len(raw) // 2))
+            src.error(
+                src.at(*path),
+                f"{topic} {count}並べる（いまは {len(raw)} 個）。図を 2 枚に分ける：最初の {first} 個と、残りの {len(raw) - first} 個"
+                + (f"（2 枚目は \"number_from\": {first + 1} で番号を続ける）" if numbered else ""),
+                "TOO_MANY",
+            )
+            return []
+        src.error(src.at(*path), f"{topic} {count}並べる（{example}）")
         return []
     out = []
     for n, entry in enumerate(raw):

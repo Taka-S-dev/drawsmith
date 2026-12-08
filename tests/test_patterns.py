@@ -393,6 +393,28 @@ class NumberFromTest(unittest.TestCase):
         self.assertIn(f'"number_from": {first + 1} で番号を続ける', warning.message)
 
 
+class ListErrorsTest(unittest.TestCase):
+    def test_too_many_steps_says_how_to_split(self):
+        with self.assertRaises(ShapesError) as caught:
+            drawn({"pattern": "steps", "numbered": True, "steps": [f"手順 {i}" for i in range(1, 11)]})
+        [error] = caught.exception.diagnostics
+        self.assertEqual(error.code, "TOO_MANY")
+        self.assertIn("steps は 2 から 7 個", error.message)
+        self.assertIn("最初の 5 個と、残りの 5 個", error.message)
+        self.assertIn('"number_from": 6', error.message)
+
+    def test_too_many_events_is_one_error(self):
+        events = [{"when": f"{m} 月", "text": f"工程 {m}"} for m in range(1, 13)]
+        with self.assertRaises(ShapesError) as caught:
+            drawn({"pattern": "timeline", "events": events, "now": "6 月"})
+        self.assertEqual([d.code for d in caught.exception.diagnostics], ["TOO_MANY"])
+
+    def test_a_cycle_is_not_told_to_split(self):
+        with self.assertRaises(ShapesError) as caught:
+            drawn({"pattern": "cycle", "steps": [f"段階 {i}" for i in range(1, 11)]})
+        self.assertNotIn("2 枚に分ける", caught.exception.diagnostics[0].message)
+
+
 class SequenceErrorsTest(unittest.TestCase):
     def test_one_participant_is_one_error(self):
         # Steps naming the one participant written are not wrong too.

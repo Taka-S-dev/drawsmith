@@ -23,13 +23,13 @@ def layout(src: Source, data: dict, fig: Figure, area) -> None:
     t = fig.tokens
     body = t.body
     events = entries(src, data.get("events"), ("events",), "events", {"when", "highlight"},
-                     '[{"when": "4 月", "text": "要件定義"}, ...]', low=2, high=10)
+                     '[{"when": "4 月", "text": "要件定義"}, ...]', low=2, high=10, split=True)
     for n, event in enumerate(events):
         event["when"] = text_of(src, event.get("when"), f"events[{n}] の when ", event["line"])
         event["highlight"] = flag(src, event, "highlight", f"events[{n}] ", event["line"])
     now = data.get("now")
     whens = [e["when"] for e in events]
-    if now is not None and now not in whens:
+    if now is not None and events and now not in whens:  # events refused already: no second error about them
         src.error(src.at("now"), f"now「{now}」が events の when にない（{', '.join(whens)}）", "BAD_VALUE")
     src.raise_errors()
 

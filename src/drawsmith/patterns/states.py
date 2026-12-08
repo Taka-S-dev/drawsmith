@@ -26,7 +26,7 @@ def layout(src: Source, data: dict, fig: Figure, area) -> None:
     t = fig.tokens
     body, small = t.body, t.small
     rows = entries(src, data.get("rows"), ("rows",), "rows", {"cells"},
-                   '[{"cells": [5, 2, 4], "text": "はじめ"}, ...]', low=1, high=16, required=False)
+                   '[{"cells": [5, 2, 4], "text": "はじめ"}, ...]', low=1, high=16, required=False, split=True, numbered=bool(data.get("numbered")))
     for n, row in enumerate(rows):
         cells = []
         raw = row.get("cells")

@@ -23,7 +23,7 @@ def layout(src: Source, data: dict, fig: Figure, area) -> None:
     t = fig.tokens
     body = t.body
     steps = entries(src, data.get("steps"), ("steps",), "steps", {"detail", "highlight"},
-                    '[{"text": "受け付け", "detail": "フォームで申し込む"}, ...]', low=2, high=7)
+                    '[{"text": "受け付け", "detail": "フォームで申し込む"}, ...]', low=2, high=7, split=True, numbered=bool(data.get("numbered")))
     for n, step in enumerate(steps):
         step["highlight"] = flag(src, step, "highlight", f"steps[{n}] ", step["line"])
         if "detail" in step and not isinstance(step["detail"], str):
