@@ -1013,9 +1013,21 @@ def _pattern_advice(job: Job, destination: str, target: float) -> str:
 
     place = DESTINATIONS[destination]
     same = "パターンは、文字を大きくすると図ごと大きくなり、収めると同じ大きさに戻る（font_size では大きくならない）。"
+    room = (place.width_cm, place.height_cm)
+    turn = None
     try:
         text = job.src.read_text(encoding="utf-8")
-        split = split_point(json.loads(text), text, str(job.src), target, (place.width_cm, place.height_cm))
+        split = split_point(json.loads(text), text, str(job.src), target, room)
+        from .patterns import fits_whole, turned
+
+        turn = turned(json.loads(text))
+        if turn is not None and fits_whole(turn, text, str(job.src), target, room):
+            return same + f"横に並べる：一番外に \"direction\": \"right\" を書けば、{place.label}に {target:g} pt で収まる（試し描きで確かめた）"
+        across = split_point(turn, text, str(job.src), target, room) if turn is not None else None
+        if across is not None and (split is None or across[1] > split[1]):
+            split = across  # more steps to a figure laid across
+        else:
+            turn = None
     except (OSError, ValueError):
         split = None
     if split is None:
@@ -1030,8 +1042,9 @@ def _pattern_advice(job: Job, destination: str, target: float) -> str:
     from .patterns import _numbering_note, part_note
 
     data = json.loads(text)
+    way = "\"direction\": \"right\" で横に並べ、" if turn is not None else ""
     return (
-        same + f"図を分ける：{key} の最初の {first} 個までなら、{place.label}に {target:g} pt で収まる（残りは次の図へ）"
+        same + f"図を分ける：{way}{key} の最初の {first} 個までなら、{place.label}に {target:g} pt で収まる（残りは次の図へ）"
         + part_note(data, first) + _numbering_note(data, first)
     )
 

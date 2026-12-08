@@ -452,6 +452,45 @@ class SequenceErrorsTest(unittest.TestCase):
         self.assertIn("いるのは 「客」、「店」", caught.exception.diagnostics[0].message)
 
 
+class FlowAcrossTest(unittest.TestCase):
+    """"direction": "right" lays a flow left to right: the same choices as top to
+    bottom, turned (ends below their decision, lines back above the row)."""
+
+    BOOKS = {"pattern": "flow", "numbered": True, "direction": "right", "steps": [
+        {"id": "open", "text": "返却箱を開ける"}, {"id": "left", "text": "本が残る？", "no": "end"},
+        {"text": "本を 1 冊取り出す"}, {"text": "予約がある？", "no": "left"}, {"text": "予約した人に知らせる"},
+        {"text": "取り置きの棚に置く", "next": "left"}, {"id": "end", "text": "終わり", "end": True}]}
+
+    def test_the_row_runs_left_to_right_with_ends_below_and_loops_above(self):
+        d = drawn(self.BOOKS)
+        boxes = {"".join(b["box"].text.split()): b["box"] for b in d.layout["boxes"]}
+        row = [b for name, b in boxes.items() if name != "終わり"]
+        self.assertEqual(len({round(b.cy) for b in row}), 1)  # one line
+        written = [b for b in d.layout["boxes"] if b["box"] in row]
+        self.assertEqual([b["box"].x for b in written], sorted(b["box"].x for b in written))  # in the order written
+        decision = next(b for b in row if "残る" in b.text)
+        end = boxes["終わり"]
+        self.assertGreater(end.y, decision.y + decision.h)  # below its decision
+        self.assertEqual([str(w) for w in d.warnings], [])
+        lanes = [e for e in d.layout["edges"] if len(e["points"]) == 2 and e["points"][0][1] == e["points"][1][1]
+                 and e["points"][0][1] < min(b.y for b in row)]
+        self.assertTrue(lanes)  # a line back runs above the row
+
+    def test_a_direction_not_known_is_refused(self):
+        with self.assertRaises(ShapesError) as caught:
+            drawn(dict(self.BOOKS, direction="left"))
+        self.assertEqual(caught.exception.diagnostics[0].code, "BAD_VALUE")
+
+    def test_a_flow_too_tall_for_a_slide_is_told_it_fits_across(self):
+        from drawsmith.patterns import fits_whole, turned
+
+        tall = {"pattern": "flow", "steps": [{"text": f"手順 {i} を行う"} for i in range(1, 8)]}
+        text = json.dumps(tall, ensure_ascii=False)
+        self.assertFalse(fits_whole(tall, text, "f", 18, (30, 14)))
+        self.assertTrue(fits_whole(turned(tall), text, "f", 18, (30, 14)))
+        self.assertIsNone(turned(dict(tall, direction="right")))
+
+
 class FlowSplitTest(unittest.TestCase):
     """Advice to split a flow can be followed as written: a first part that
     stops before the ends its decisions reach would point at steps it lacks."""

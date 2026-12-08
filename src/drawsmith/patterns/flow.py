@@ -21,7 +21,8 @@ next step. "next" jumps elsewhere; "end": true stops. The layout:
   merged into one, joining it from the side; jumps forward run on the right;
 - steps are numbered ①②③ when "numbered" is set, so code and text can point at them;
 - "highlight": true marks the step the slide is about (solid accent, as in the
-  other patterns); "style" picks any other colour role.
+  other patterns); "style" picks any other colour role;
+- "direction": "right" lays it left to right instead (_layout_across).
 """
 
 from __future__ import annotations
@@ -30,7 +31,7 @@ from dataclasses import dataclass
 
 from .base import Figure, Source, box_size, check_keys, circled, flag, measure, text_of, wrap
 
-KEYS = {"steps", "numbered", "answers"}
+KEYS = {"steps", "numbered", "answers", "direction"}
 STEP_KEYS = {"id", "text", "yes", "no", "next", "end", "style", "highlight"}
 STYLES = ("default", "strong", "emphasis", "subtle", "success", "danger", "warning")
 
@@ -196,6 +197,10 @@ def part_note(data: dict, n: int) -> str:
 
 def layout(src: Source, data: dict, fig: Figure, area) -> None:
     steps, (yes_word, no_word), numbered = _read(src, data)
+    direction = data.get("direction", "down")
+    if direction not in ("down", "right"):
+        src.error(src.at("direction"), f"direction は down（上から下、既定）か right（左から右）にする（いまは {direction!r}）", "BAD_VALUE")
+    across = direction == "right"
     src.raise_errors()
     t = fig.tokens
     body, small = t.body, t.small
@@ -333,6 +338,10 @@ def layout(src: Source, data: dict, fig: Figure, area) -> None:
     def label(s: Step) -> str:
         return f"{circled(s.number)} {s.text}" if s.number else s.text
 
+    if across:
+        _layout_across(fig, steps, column, down, incoming, outgoing, by_id, keys, sides, span, clash, groups, label, area)
+        return
+
     wrap_w = t.em(12) if not area else min(t.em(12), area[0] * 0.6)
     texts = {s.id: wrap(label(s), wrap_w, body) for s in steps}
     col_w = max((box_size(texts[s.id], body, t, min_w=t.em(7))[0] for s in column if not s.decision), default=t.em(7))
@@ -425,3 +434,138 @@ def layout(src: Source, data: dict, fig: Figure, area) -> None:
             fig.at = target.line
             fig.line((x, min(ys)), (x, max(ys)))  # one line for every way to this step
             fig.line((x, target.cy), target.shape_id, arrow=True, to_side=side)
+
+
+def _layout_across(fig: Figure, steps, column, down, incoming, outgoing, by_id, keys, sides, span, clash, groups, label, area) -> None:
+    """The flow left to right ("direction": "right"): the column turned into a row.
+    Which ends sit beside their decision, and which lines run on which side, are
+    the same choices as top to bottom: an end beside its decision hangs below it,
+    lines back (the left of the column) run above the row, jumps ahead (the right)
+    below it. A slide is wider than tall, so a flow of many steps fits larger."""
+    t = fig.tokens
+    body, small = t.body, t.small
+    gap = t.em(1.6)
+    texts: dict = {}
+
+    def size_all(wrap_w: float) -> tuple[float, float]:
+        """Wrap every step's text to wrap_w and size the boxes: (the row's width,
+        the figure's height), roughly, to choose the wrap that fits the place best."""
+        texts.update({s.id: wrap(label(s), wrap_w, body) for s in steps})
+        for s in steps:
+            tw, th = measure(texts[s.id], body)
+            if s.decision:
+                s.w = 2 * tw + 2 * t.pad + 16
+                s.h = max(2 * th + t.pad, t.em(2.4))
+            else:
+                s.w, s.h = box_size(texts[s.id], body, t, min_w=t.em(4.5))
+        # One height for the steps of the row, so it reads as one line.
+        row_h = max((s.h for s in column if not s.decision), default=t.em(2))
+        for s in steps:
+            if not s.decision:
+                s.h = row_h
+        width = sum(s.w for s in column) + gap * (len(column) - 1)
+        tallest = max(s.h for s in column)
+        hanging = max((s.h for s in steps if s.side), default=0)
+        height = tallest + (hanging + small * 1.4 + t.em(1.2) if hanging else 0) + t.em(2.2) * (1 + len(keys) / 2)
+        return width, height
+
+    # The wrap that makes the figure largest in its place: narrow text makes the
+    # row shorter and the boxes taller. The place is the size given, else a slide.
+    room_w, room_h = area if area else (30.0, 14.0)
+    # Narrower than about six characters, Japanese words break inside.
+    # A narrow wrap that breaks words inside costs: a larger figure is no use
+    # if 「パスワー / ド」 has to be read across two lines.
+    def inside_words(text: str) -> float:
+        """How many line breaks fall inside a word: between two katakana or two
+        Latin letters (a whole break), between two kanji (half: a compound split)."""
+        count = 0.0
+        rows = text.splitlines()
+        for a, b in zip(rows, rows[1:]):
+            last, first = a.rstrip()[-1:], b.lstrip()[:1]
+            if not last or not first:
+                continue
+            if (_katakana(last) and _katakana(first)) or (last.isascii() and first.isascii() and last.isalnum() and first.isalnum()):
+                count += 1
+            elif _kanji(last) and _kanji(first):
+                count += 0.5
+        return count
+
+    def worth(wrap_w: float) -> float:
+        width, height = size_all(wrap_w)
+        broken = sum(inside_words(texts[s.id]) for s in steps)
+        return min(room_w / width, room_h / height) * 0.8 ** broken
+
+    candidates = [t.em(n / 2) for n in range(8, 21)]
+    best = max(candidates, key=worth)
+    size_all(best)
+
+    # Along the row; a labelled gap is wide enough for "はい" on the arrow.
+    x = 0.0
+    for s in column:
+        s.x, s.y = x, -s.h / 2
+        edge = down(s)
+        word_gap = measure(edge[1], small)[0] + t.em(1.4) if edge and edge[1] else 0
+        x += s.w + max(gap, word_gap) * (1.6 if s.end and not word_gap else 1)
+    for s in steps:
+        if s.side:
+            source, word = incoming[s.id][0]
+            s.x = source.x + source.w / 2 - s.w / 2
+            s.y = source.y + source.h + small * 1.4 + t.em(1.2)
+
+    first = column[0]
+
+    def style_of(s) -> str:
+        if s.style:
+            return s.style
+        if s.end or (s is first and not s.decision):
+            return "emphasis"
+        return "subtle" if s.decision else "default"
+
+    for s in steps:
+        fig.at = s.line
+        s.shape_id = fig.box(s.x, s.y, s.w, s.h, texts[s.id], kind="diamond" if s.decision else "round",
+                             style=style_of(s), bold=s.end or s is first or s.highlight, id=f"_{s.id}")
+
+    for s in steps:
+        for target_id, word in outgoing[s.id]:
+            target = by_id[target_id]
+            fig.at = s.line
+            if down(s) == (target_id, word):
+                fig.line(s.shape_id, target.shape_id, arrow=True, label=word, from_side="right", to_side="left",
+                         font_size=round(small, 2) if word else None)
+            elif target.side:
+                fig.line(s.shape_id, target.shape_id, arrow=True, label=word, from_side="bottom", to_side="top",
+                         font_size=round(small, 2) if word else None)
+
+    # Lines along the row: above it for lines back, below it (and below the ends
+    # hanging there) for jumps ahead; nested by span as in the column.
+    lane = t.em(0.9)
+    stub = small * 1.4 + t.em(0.8)
+    top = min(s.y for s in column)
+    bottom = max(s.y + s.h for s in steps)
+    for side, where in (("left", "top"), ("right", "bottom")):
+        mine = [k for k in keys if sides.get(k) == side]
+        depth: dict = {}
+        for key in mine:  # shortest first: a line's lane is one outside every line it encloses or crosses
+            inner = [depth[o] for o in depth if (span(o)[0] >= span(key)[0] and span(o)[1] <= span(key)[1]) or clash(span(o), span(key))]
+            depth[key] = 1 + max(inner, default=-1)
+        for key in mine:
+            target = by_id[key[0]]
+            sources = groups[key]
+            y = top - stub - depth[key] * lane if where == "top" else bottom + stub + depth[key] * lane
+            xs = [target.x + target.w / 2] + [src.x + src.w / 2 for src, _ in sources]
+            for src, word in sources:
+                fig.at = src.line
+                edge = src.y if where == "top" else src.y + src.h
+                fig.line((src.x + src.w / 2, edge), (src.x + src.w / 2, y), label=word, font_size=round(small, 2) if word else None)
+            fig.at = target.line
+            fig.line((min(xs), y), (max(xs), y))
+            fig.line((target.x + target.w / 2, y), target.shape_id, arrow=True, to_side=where)
+
+
+def _katakana(ch: str) -> bool:
+    return "゠" <= ch <= "ヿ"
+
+
+def _kanji(ch: str) -> bool:
+    return "一" <= ch <= "鿿"

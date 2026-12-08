@@ -188,6 +188,20 @@ def _numbering_note(data: dict, first: int) -> str:
     return f"。続きの図は \"number_from\": {data.get('number_from', 1) + first} で番号を続ける"
 
 
+def fits_whole(data: dict, text: str, file: str, pt: float, size_cm: tuple[float, float]) -> bool:
+    """Whether the whole pattern, laid out again, has its text at pt in an area of size_cm."""
+    module = _modules().get(data.get("pattern"))
+    return module is not None and _fits(module, data, text, file, pt, list(size_cm))
+
+
+def turned(data: dict) -> dict | None:
+    """The pattern laid the other way, where it can be (a flow top to bottom, left
+    to right): a slide is wider than tall, so a long flow fits it larger across."""
+    if data.get("pattern") == "flow" and data.get("direction", "down") == "down":
+        return {**data, "direction": "right"}
+    return None
+
+
 def split_point(data: dict, text: str, file: str, pt: float, size_cm: tuple[float, float]) -> tuple[str, int] | None:
     """Where to split a pattern so its first part has its text at pt in an area of
     size_cm (a slide's, a page's): (the list, how many of its first entries), or None.
