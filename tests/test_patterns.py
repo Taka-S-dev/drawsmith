@@ -424,6 +424,19 @@ class ListErrorsTest(unittest.TestCase):
             self.assertIn("yes と no が同じ行き先", caught.exception.diagnostics[0].message)
 
 
+class LayersAdviceTest(unittest.TestCase):
+    def test_a_layers_figure_too_wide_names_its_fullest_layer(self):
+        from drawsmith.patterns import crowded_note
+
+        data = {"pattern": "layers", "layers": [
+            {"label": "入口", "items": ["CDN", "WAF"]},
+            {"label": "アプリ", "items": ["注文 API", "在庫 API", "請求 API", "通知", "認証", "検索"]}]}
+        note = crowded_note(data)
+        self.assertIn("「アプリ」（6 個）", note)
+        self.assertIn("3 個と 3 個", note)
+        self.assertEqual(crowded_note({"pattern": "steps", "steps": ["a", "b"]}), "")
+
+
 class SequenceErrorsTest(unittest.TestCase):
     def test_one_participant_is_one_error(self):
         # Steps naming the one participant written are not wrong too.

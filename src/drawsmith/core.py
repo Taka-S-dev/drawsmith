@@ -1019,7 +1019,13 @@ def _pattern_advice(job: Job, destination: str, target: float) -> str:
     except (OSError, ValueError):
         split = None
     if split is None:
-        return same + "項目を減らすか、図を分ける"
+        from .patterns import crowded_note
+
+        try:
+            note = crowded_note(json.loads(text))
+        except (ValueError, UnboundLocalError):
+            note = ""
+        return same + (note or "項目を減らすか、図を分ける")
     key, first = split
     from .patterns import _numbering_note, part_note
 

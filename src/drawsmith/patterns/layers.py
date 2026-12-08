@@ -75,3 +75,23 @@ def layout(src: Source, data: dict, fig: Figure, area) -> None:
             fig.box(x, y + (band_h - part_h) / 2, each, part_h, wrap(item["text"], each - 2 * t.pad, body),
                     kind=shape, style="default" if style == "primary" else style, bold=bold)
         y += band_h + t.em(0.3)
+
+
+def crowded(data: dict) -> str:
+    """What makes the figure wide: the layer with the most parts sets the width
+    of every band, so it is the one to divide or shorten."""
+    layers = [layer for layer in data.get("layers", []) if isinstance(layer, dict) and isinstance(layer.get("items"), list)]
+    if not layers:
+        return ""
+
+    def text(item) -> str:
+        return str(item.get("text", "")) if isinstance(item, dict) else str(item)
+
+    widest = max(layers, key=lambda layer: (len(layer["items"]), sum(len(text(i)) for i in layer["items"])))
+    count = len(widest["items"])
+    if count < 3:
+        return ""
+    name = widest.get("label") or f"layers[{layers.index(widest)}]"
+    half = -(-count // 2)
+    return (f"いちばん部品の多い層「{name}」（{count} 個）がすべての帯の幅を決めている。"
+            f"その層を 2 つの層に分ける（{half} 個と {count - half} 個）か、部品の名前を短くする")
