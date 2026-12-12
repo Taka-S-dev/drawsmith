@@ -27,6 +27,10 @@ drawsmith のスキル（SKILL.md）から、これらの書き方で描く前�
 - 横に長い流れは `rankdir=LR;`
 - 箱にしたいときは `node [shape=box];`。まとまりは `subgraph cluster_名前 { label="..."; ... }`
 - フォントは指定しなくてよい（日本語のフォントが既定で入る）
+- `--format pptx` は、dot が並べた位置のまま、PowerPoint で直せる箱と矢印になる。矢印は箱にくっついたまっすぐか折れ線のコネクタ（dot の曲線はそのまま写らない）。
+  見えない部品（`style=invis`）と `rank=same` の組は描かない。線の色・太さ・図のタイトル（`label`）は写る。
+  `xlabel`・`headlabel`・`taillabel` は写らず、矢印がほかの箱を横切るところはメモで知らせる（PowerPoint で直せる）。
+  HTML のラベル・`record`・ポート（`a:p1`）・自分へ戻る線（`a -> a`）があると、メモを出して絵のスライドにする
 
 ## matplotlib
 
