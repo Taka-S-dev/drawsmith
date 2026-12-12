@@ -1037,7 +1037,14 @@ def _pattern_advice(job: Job, destination: str, target: float) -> str:
             note = crowded_note(json.loads(text))
         except (ValueError, UnboundLocalError):
             note = ""
-        return same + (note or "項目を減らすか、図を分ける")
+        from .patterns import SPLIT_KEYS
+
+        try:
+            whole = json.loads(text).get("pattern") not in SPLIT_KEYS
+        except (ValueError, UnboundLocalError, AttributeError):
+            whole = False
+        # A cycle, a hub, a matrix are one whole: halves of them say nothing.
+        return same + (note or ("項目を減らすか、文を短くする" if whole else "項目を減らすか、図を分ける"))
     key, first = split
     from .patterns import _numbering_note, part_note
 
