@@ -519,8 +519,20 @@ class FlowSplitTest(unittest.TestCase):
         from drawsmith.patterns import part_note
 
         data = {"pattern": "flow", "steps": [{"text": "a"}, {"id": "q", "text": "b?", "no": "d"}, {"text": "c"}, {"id": "d", "text": "d"}]}
-        self.assertIn("「d」", part_note(data, 2))
-        self.assertIn("次の図へ", part_note(data, 2))
+        note = part_note(data, 2)
+        self.assertIn("「b?」の no", note)  # the field to change, named by the step's text
+        self.assertIn("次の図へ", note)
+
+    def test_lines_back_from_the_second_figure_are_told_how_to_end(self):
+        from drawsmith.patterns import part_note
+
+        data = {"pattern": "flow", "steps": [
+            {"text": "受ける"}, {"id": "chk", "text": "在庫がある？", "no": "wait"}, {"text": "送る"}, {"text": "請求する"},
+            {"id": "wait", "text": "入荷を待つ", "next": "chk"}, {"id": "end", "text": "完了", "end": True}]}
+        note = part_note(data, 2)
+        self.assertIn("「在庫がある？」の no", note)
+        self.assertIn("「入荷を待つ」の next（「在庫がある？」へ戻る）", note)
+        self.assertIn("前の図へ", note)
 
     def test_a_part_ending_at_a_decision_goes_on_to_the_next_figure(self):
         # Cut after "パスワードが正しい？": its "yes" is the next figure, not the

@@ -189,9 +189,23 @@ def part_note(data: dict, n: int) -> str:
     if carried:
         names = "・".join(f"「{s.get('text', s.get('id'))}」" for s in carried)
         notes.append(f"1 枚目には、そこから行く終わり（{names}）も入れる")
-    if onward:
-        names = "・".join(f"「{t}」" for t in onward)
-        notes.append(f"1 枚目で後ろの手順（{names}）へ行く線は、{{\"id\": \"続き\", \"text\": \"次の図へ\", \"end\": true}} のような終わりを足してつなぐ")
+    steps = [dict(s) if isinstance(s, dict) else {"text": s} for s in data["steps"]]
+    text_of_id = {s["id"]: s.get("text", s["id"]) for s in steps if isinstance(s.get("id"), str)}
+    # Which field of which step to point at "続き", as written: "no" of 「在庫がある？」.
+    fields = [f"「{s.get('text')}」の {key}" for s in kept for key in ("yes", "no", "next") if s.get(key) in onward]
+    last = kept[-1]
+    if not last.get("end") and carried:
+        # The way on from the last step kept, not written, would lead to the ends written after it.
+        missing = [k for k in ("yes", "no") if k not in last] if ("yes" in last or "no" in last) else (["next"] if "next" not in last else [])
+        fields += [f"「{last.get('text')}」の {key}（書いていなければ足す）" for key in missing]
+    if fields:
+        notes.append(f"1 枚目では、{'・'.join(fields)} を \"続き\" にして、{{\"id\": \"続き\", \"text\": \"次の図へ\", \"end\": true}} を足す")
+    # Lines in the second figure back to a step of the first.
+    kept_ids = {s["id"] for s in kept if isinstance(s.get("id"), str)}
+    back = [(s, key) for s in steps[n:] if not s.get("end") for key in ("yes", "no", "next") if s.get(key) in kept_ids]
+    if back:
+        fields = [f"「{s.get('text')}」の {key}（「{text_of_id[s[key]]}」へ戻る）" for s, key in back]
+        notes.append(f"2 枚目では、{'・'.join(fields)} を \"前へ\" に変え、{{\"id\": \"前へ\", \"text\": \"前の図へ\", \"end\": true}} を足す")
     return "".join(f"。{note}" for note in notes)
 
 
